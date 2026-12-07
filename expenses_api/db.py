@@ -12,6 +12,20 @@ CREATE TABLE IF NOT EXISTS categories (
     color   TEXT NOT NULL DEFAULT '#888888',
     UNIQUE (owner, name)
 );
+
+CREATE TABLE IF NOT EXISTS expenses (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner        INTEGER NOT NULL,
+    amount       REAL NOT NULL CHECK (amount > 0),
+    currency     TEXT NOT NULL,
+    category_id  INTEGER REFERENCES categories(id) ON DELETE SET NULL,
+    description  TEXT NOT NULL DEFAULT '',
+    spent_on     TEXT NOT NULL,              -- YYYY-MM-DD
+    amount_uah   REAL,                       -- за курсом НБУ на spent_on
+    rate         REAL,
+    created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_expenses_owner_date ON expenses(owner, spent_on);
 """
 
 _local = threading.local()
