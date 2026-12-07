@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Expenses — трекер витрат</title>
+<style>
+:root { color-scheme: light dark; --b:#8885; --mut:#888; --acc:#2f80ed; }
+* { box-sizing: border-box; }
+body { font-family: -apple-system, system-ui, sans-serif; margin: 0; line-height: 1.45; }
+header { padding: 16px 24px; border-bottom: 1px solid var(--b); display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+header h1 { font-size: 20px; margin: 0; flex: 1; }
+main { max-width: 1000px; margin: 0 auto; padding: 20px 24px; display: grid; gap: 20px; grid-template-columns: 1fr 1fr; }
+section { border: 1px solid var(--b); border-radius: 10px; padding: 16px; }
+section.wide { grid-column: 1 / -1; }
+h2 { font-size: 16px; margin: 0 0 12px; }
+input, select, button { font: inherit; padding: 6px 9px; border: 1px solid var(--b); border-radius: 6px; }
+button { cursor: pointer; } button.primary { background: var(--acc); color: #fff; border-color: var(--acc); }
+form.row { display: flex; gap: 8px; flex-wrap: wrap; } form.row input, form.row select { flex: 1; min-width: 90px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+td, th { padding: 6px 4px; border-bottom: 1px solid var(--b); text-align: left; } td.num, th.num { text-align: right; }
+.mut { color: var(--mut); font-size: 13px; } .dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; }
+.bar { height: 8px; background: var(--acc); border-radius: 4px; }
+#msg { position: fixed; bottom: 16px; right: 16px; padding: 10px 14px; border-radius: 8px; background: #c0392b; color: #fff; display: none; }
+@media (max-width: 720px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>💸 Expenses — трекер витрат з курсами НБУ</h1>
+  <input id="key" type="password" placeholder="X-API-Key" size="28">
+  <button id="saveKey">Увійти</button>
+  <span class="mut" id="who"></span>
+</header>
+<main>
+  <section class="wide">
+    <h2>Нова витрата</h2>
+    <form id="fExp" class="row">
+      <input name="amount" type="number" step="0.01" min="0.01" placeholder="Сума" required>
+      <select name="currency"><option>UAH</option><option>USD</option><option>EUR</option><option>PLN</option><option>GBP</option></select>
+      <select name="category_id" id="catSel"></select>
+      <input name="spent_on" type="date">
+      <input name="description" placeholder="Опис" maxlength="200">
+      <button class="primary">Додати</button>
+    </form>
+  </section>
+  <section class="wide">
+    <h2>Витрати <span class="mut" id="cnt"></span></h2>
+    <table><thead><tr><th>Дата</th><th>Категорія</th><th>Опис</th><th class="num">Сума</th><th class="num">У гривнях</th><th></th></tr></thead>
+    <tbody id="exp"></tbody></table>
+  </section>
+  <section>
+    <h2>Статистика
+      <select id="statCur"><option>UAH</option><option>USD</option><option>EUR</option></select></h2>
+    <div id="stats" class="mut">—</div>
+  </section>
+  <section>
+    <h2>Категорії</h2>
+    <form id="fCat" class="row"><input name="name" placeholder="Назва" required maxlength="50"><input name="color" type="color" value="#2f80ed"><button>Додати</button></form>
+    <table><tbody id="cats"></tbody></table>
+  </section>
+  <section>
+    <h2>Курси НБУ <span class="mut" id="rDate"></span></h2>
+    <table><tbody id="rates"></tbody></table>
+  </section>
+  <section>
+    <h2>Конвертер</h2>
+    <form id="fConv" class="row">
+      <input name="amount" type="number" step="0.01" value="100">
+      <select name="from"><option>USD</option><option>EUR</option><option>PLN</option><option>UAH</option></select>
+      <span>→</span>
+      <select name="to"><option>UAH</option><option>USD</option><option>EUR</option><option>PLN</option></select>
+      <button>=</button>
+    </form>
+    <p id="conv" style="font-size:20px;margin:12px 0 0"></p>
+  </section>
+  <section class="wide mut" id="ver"></section>
+</main>
+<div id="msg"></div>
+<script>
+const API = "https://api.yan-chornomord.politechlinux.webuniverseua.com";
+const $ = id => document.getElementById(id);
+let KEY = localStorage.getItem("expKey") || "";
+$("key").value = KEY;
+
+function toast(t) { const m = $("msg"); m.textContent = t; m.style.display = "block"; setTimeout(() => m.style.display = "none", 4000); }
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const money = (x, c) => x == null ? "—" : Number(x).toLocaleString("uk-UA", {minimumFractionDigits: 2, maximumFractionDigits: 2}) + " " + c;
+
+async function api(method, path, body) {
+  const r = await fetch(API + path, { method, headers: { "X-API-Key": KEY, ...(body ? {"Content-Type": "application/json"} : {}) },
+                                      body: body ? JSON.stringify(body) : undefined });
+  const data = r.status === 204 ? null : await r.json();
+  if (!r.ok) throw new Error(`${r.status}: ${data?.error || r.statusText}`);
+  return data;
+}
+
+async function loadAll() {
+  if (!KEY) { $("who").textContent = "введіть ключ API"; return; }
+  try {
+    const me = await api("GET", "/v1/me");
+    $("who").textContent = `${me.name} · ${me.rate_limit_per_min} запитів/хв`;
+  } catch (e) { $("who").textContent = ""; return toast(e.message); }
+  await Promise.all([loadCats(), loadExp(), loadStats(), loadRates()]);
+}
+
+async function loadCats() {
+  const cats = await api("GET", "/v1/categories");
+  $("catSel").innerHTML = '<option value="">Без категорії</option>' + cats.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
+  $("cats").innerHTML = cats.map(c => `<tr><td><span class="dot" style="background:${esc(c.color)}"></span>${esc(c.name)}</td>
+    <td class="num"><button data-cat="${c.id}">✕</button></td></tr>`).join("") || '<tr><td class="mut">Немає</td></tr>';
+}
+
+async function loadExp() {
+  const d = await api("GET", "/v1/expenses?limit=50");
+  $("cnt").textContent = `(${d.total})`;
+  $("exp").innerHTML = d.items.map(e => `<tr><td>${e.spent_on}</td><td>${esc(e.category || "—")}</td><td>${esc(e.description)}</td>
+    <td class="num">${money(e.amount, e.currency)}</td><td class="num">${money(e.amount_uah, "₴")}</td>
+    <td class="num"><button data-exp="${e.id}">✕</button></td></tr>`).join("") || '<tr><td colspan="6" class="mut">Ще немає витрат</td></tr>';
+}
+
+async function loadStats() {
+  const cur = $("statCur").value;
+  const s = await api("GET", "/v1/stats/summary?currency=" + cur);
+  $("stats").innerHTML = `<p style="font-size:22px;margin:0 0 8px;color:inherit">${money(s.total, cur)} <span class="mut">за ${s.count} витрат</span></p>` +
+    s.by_category.map(c => `<div style="margin:6px 0"><div style="display:flex;justify-content:space-between"><span>${esc(c.category)}</span><span>${money(c.total, cur)} · ${c.share}%</span></div>
+      <div class="bar" style="width:${c.share}%"></div></div>`).join("");
+}
+
+async function loadRates() {
+  const r = await api("GET", "/v1/rates");
+  $("rDate").textContent = r.date + (r.stale ? " (кеш, НБУ недоступний)" : "");
+  $("rates").innerHTML = ["USD", "EUR", "PLN", "GBP", "CHF"].filter(c => r.rates[c])
+    .map(c => `<tr><td>${c}</td><td class="mut">${esc(r.rates[c].name)}</td><td class="num">${r.rates[c].rate.toFixed(4)} ₴</td></tr>`).join("");
+}
+
+$("saveKey").onclick = () => { KEY = $("key").value.trim(); localStorage.setItem("expKey", KEY); loadAll(); };
+$("statCur").onchange = () => loadStats().catch(e => toast(e.message));
+$("fExp").onsubmit = async ev => {
+  ev.preventDefault();
+  const f = Object.fromEntries(new FormData(ev.target));
+  const body = { amount: Number(f.amount), currency: f.currency, description: f.description };
+  if (f.category_id) body.category_id = Number(f.category_id);
+  if (f.spent_on) body.spent_on = f.spent_on;
+  try { await api("POST", "/v1/expenses", body); ev.target.amount.value = ""; ev.target.description.value = ""; await Promise.all([loadExp(), loadStats()]); }
+  catch (e) { toast(e.message); }
+};
+$("fCat").onsubmit = async ev => {
+  ev.preventDefault();
+  const f = Object.fromEntries(new FormData(ev.target));
+  try { await api("POST", "/v1/categories", f); ev.target.name.value = ""; await loadCats(); } catch (e) { toast(e.message); }
+};
+$("fConv").onsubmit = async ev => {
+  ev.preventDefault();
+  const f = new URLSearchParams(new FormData(ev.target));
+  try { const c = await api("GET", "/v1/convert?" + f); $("conv").textContent = `${money(c.amount, c.from)} = ${money(c.result, c.to)}`; }
+  catch (e) { toast(e.message); }
+};
+document.body.addEventListener("click", async ev => {
+  const b = ev.target.closest("button[data-exp],button[data-cat]"); if (!b) return;
+  try {
+    if (b.dataset.exp) await api("DELETE", "/v1/expenses/" + b.dataset.exp);
+    else await api("DELETE", "/v1/categories/" + b.dataset.cat);
+    await loadAll();
+  } catch (e) { toast(e.message); }
+});
+fetch(API + "/version").then(r => r.json()).then(v => $("ver").textContent =
+  `Expenses API ${v.version} · commit ${v.git.short} · Чорноморд Ян, КІСК-11`).catch(() => {});
+loadAll();
+</script>
+</body>
+</html>
