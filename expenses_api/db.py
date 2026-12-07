@@ -14,6 +14,18 @@ CREATE TABLE IF NOT EXISTS api_keys (
     rate_limit  INTEGER NOT NULL DEFAULT 60, -- запитів за хвилину
     created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
+CREATE TABLE IF NOT EXISTS request_log (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts        TEXT NOT NULL,
+    key_id    INTEGER,                     -- NULL для публічних/неавтентифікованих
+    method    TEXT NOT NULL,
+    path      TEXT NOT NULL,
+    status    INTEGER NOT NULL,
+    ms        REAL NOT NULL,
+    ip        TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_log_key_ts ON request_log(key_id, ts);
+
 CREATE TABLE IF NOT EXISTS rates (
     rate_date  TEXT NOT NULL,              -- YYYY-MM-DD
     code       TEXT NOT NULL,              -- USD, EUR...

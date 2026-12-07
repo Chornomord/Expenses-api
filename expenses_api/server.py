@@ -75,6 +75,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Access-Control-Max-Age", "600")
 
     def respond(self, status, body=None, headers=None):
+        self._status = status
         data = b"" if body is None else json.dumps(body, ensure_ascii=False, indent=2).encode()
         self.send_response(status)
         self.cors_headers()
@@ -87,9 +88,17 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(data)
 
+    def client_ip(self):
+        # За Nginx справжня адреса клієнта — у X-Real-IP
+        return self.headers.get("X-Real-IP") or self.client_address[0]
+
     def dispatch(self):
+        from . import ratelimit, reqlog
+        t0 = time.perf_counter()
         path = urlsplit(self.path).path.rstrip("/") or "/"
         route, params = router.match(self.command, path)
+        key = None
+        self._extra = {}
         try:
             if route is None:
                 if params:
@@ -100,15 +109,24 @@ class Handler(BaseHTTPRequestHandler):
                 from .auth import authenticate
                 key = authenticate(self.headers)
                 req.key_id, req.key = key["id"], key
+                ok, remaining, retry = ratelimit.check(key["id"], key["rate_limit"])
+                self._extra = {"X-RateLimit-Limit": key["rate_limit"], "X-RateLimit-Remaining": remaining}
+                if not ok:
+                    self._extra["Retry-After"] = retry
+                    raise ApiError(429, "rate limit exceeded", limit_per_min=key["rate_limit"],
+                                   retry_after_s=retry)
             result = route.handler(req)
             status, body = result[0], result[1]
-            headers = result[2] if len(result) > 2 else None
+            headers = {**self._extra, **(result[2] if len(result) > 2 else {})}
             self.respond(status, body, headers)
         except ApiError as e:
-            self.respond(e.status, {"error": e.message, **e.extra})
-        except Exception as e:  # не віддаємо трейсбек клієнту
+            self.respond(e.status, {"error": e.message, **e.extra}, self._extra)
+        except Exception:  # не віддаємо трейсбек клієнту
             self.respond(500, {"error": "internal server error"})
-            raise
+            import traceback; traceback.print_exc()
+        finally:
+            reqlog.write(key, self.command, self.path, getattr(self, "_status", 0),
+                         (time.perf_counter() - t0) * 1000, self.client_ip())
 
     def do_OPTIONS(self):
         self.send_response(204)
@@ -120,7 +138,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def run():
-    from . import db, categories, expenses, rates_api, stats  # noqa: F401  (реєструє маршрути)
+    from . import db, categories, expenses, rates_api, stats, account  # noqa: F401  (реєструє маршрути)
     db.init()
     srv = ThreadingHTTPServer((config.HOST, config.PORT), Handler)
     print(f"Expenses API {VERSION} ({GIT['short']}) on http://{config.HOST}:{config.PORT}", flush=True)
