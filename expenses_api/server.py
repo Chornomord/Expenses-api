@@ -1,0 +1,121 @@
+"""HTTP-сервер на стандартній бібліотеці Python."""
+import json
+import time
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
+
+from . import config
+from .router import Router
+from .version import GIT, VERSION
+
+router = Router()
+STARTED = time.time()
+
+
+class ApiError(Exception):
+    def __init__(self, status, message, **extra):
+        super().__init__(message)
+        self.status, self.message, self.extra = status, message, extra
+
+
+class Request:
+    def __init__(self, handler, params):
+        self.h = handler
+        self.method = handler.command
+        parts = urlsplit(handler.path)
+        self.path = parts.path.rstrip("/") or "/"
+        self.query = {k: v[-1] for k, v in parse_qs(parts.query).items()}
+        self.params = params
+        self.headers = handler.headers
+        self._body = None
+
+    def json(self):
+        if self._body is None:
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > 64_000:
+                raise ApiError(413, "body too large")
+            raw = self.h.rfile.read(n) if n else b""
+            try:
+                self._body = json.loads(raw or b"{}")
+            except json.JSONDecodeError:
+                raise ApiError(400, "invalid JSON body")
+            if not isinstance(self._body, dict):
+                raise ApiError(400, "JSON body must be an object")
+        return self._body
+
+
+# ---------- службові ендпоінти (публічні) ----------
+
+@router.add("GET", "/health", public=True, summary="Чи працює сервіс")
+def health(req):
+    return 200, {"status": "ok", "uptime_s": int(time.time() - STARTED),
+                 "time": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+
+
+@router.add("GET", "/version", public=True, summary="Версія застосунку і git-коміт")
+def version(req):
+    return 200, {"version": VERSION, "git": GIT}
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "ExpensesAPI/" + VERSION
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, fmt, *args):  # тиша в stderr; власний лог — окремо
+        pass
+
+    def cors_headers(self):
+        origin = self.headers.get("Origin")
+        if origin and origin in config.ALLOWED_ORIGINS:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-API-Key")
+            self.send_header("Access-Control-Max-Age", "600")
+
+    def respond(self, status, body=None, headers=None):
+        data = b"" if body is None else json.dumps(body, ensure_ascii=False, indent=2).encode()
+        self.send_response(status)
+        self.cors_headers()
+        for k, v in (headers or {}).items():
+            self.send_header(k, str(v))
+        if body is not None:
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data)
+
+    def dispatch(self):
+        path = urlsplit(self.path).path.rstrip("/") or "/"
+        route, params = router.match(self.command, path)
+        try:
+            if route is None:
+                if params:
+                    raise ApiError(405, "method not allowed", allowed=sorted(set(params)))
+                raise ApiError(404, "not found")
+            req = Request(self, params)
+            result = route.handler(req)
+            status, body = result[0], result[1]
+            headers = result[2] if len(result) > 2 else None
+            self.respond(status, body, headers)
+        except ApiError as e:
+            self.respond(e.status, {"error": e.message, **e.extra})
+        except Exception as e:  # не віддаємо трейсбек клієнту
+            self.respond(500, {"error": "internal server error"})
+            raise
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.cors_headers()
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    do_GET = do_POST = do_PUT = do_DELETE = dispatch
+
+
+def run():
+    srv = ThreadingHTTPServer((config.HOST, config.PORT), Handler)
+    print(f"Expenses API {VERSION} ({GIT['short']}) on http://{config.HOST}:{config.PORT}", flush=True)
+    srv.serve_forever()
