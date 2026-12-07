@@ -1,0 +1,44 @@
+#!/bin/bash
+# Перше встановлення та оновлення Expenses API на сервері.
+#   перший раз:  curl -fsSL https://raw.githubusercontent.com/Chornomord/Expenses-api/main/deploy/deploy.sh | bash
+#   оновлення:   bash /opt/expenses-api/deploy/deploy.sh
+set -euo pipefail
+REPO=https://github.com/Chornomord/Expenses-api.git
+DIR=/opt/expenses-api
+API=api.yan-chornomord.politechlinux.webuniverseua.com
+G=$'\e[1;32m'; Y=$'\e[1;33m'; N=$'\e[0m'
+step() { echo; echo "${Y}=== $* ===${N}"; }
+
+step "1. Користувач і код"
+id expenses &>/dev/null || sudo useradd --system --home "$DIR" --shell /usr/sbin/nologin expenses
+if [ -d "$DIR/.git" ]; then
+  sudo -u expenses git -C "$DIR" pull --ff-only
+else
+  sudo git clone "$REPO" "$DIR" && sudo chown -R expenses:expenses "$DIR"
+fi
+sudo -u expenses git -C "$DIR" log --oneline -3
+
+step "2. Тести"
+sudo -u expenses bash -c "cd $DIR && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q 2>&1 | tail -3"
+
+step "3. systemd"
+sudo cp "$DIR/deploy/expenses-api.service" /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable expenses-api
+sudo systemctl restart expenses-api
+sleep 1
+systemctl is-active expenses-api
+
+step "4. Nginx"
+sudo cp "$DIR/deploy/nginx-api.conf" /etc/nginx/sites-available/$API.conf
+sudo ln -sf /etc/nginx/sites-available/$API.conf /etc/nginx/sites-enabled/
+sudo nginx -t && sudo systemctl reload nginx
+
+step "5. Сайт"
+sudo mkdir -p /var/www/html/expenses
+sudo cp -r "$DIR/web/." /var/www/html/expenses/ 2>/dev/null || true
+
+step "6. Перевірка"
+curl -s https://$API/version; echo
+curl -s -o /dev/null -w "без ключа: %{http_code}\n" https://$API/v1/expenses
+echo "${G}Готово.${N} Ключ: sudo -u expenses bash -c 'cd $DIR && EXP_DB=/var/lib/expenses-api/expenses.db python3 manage.py create-key \"Ім'\''я\"'"

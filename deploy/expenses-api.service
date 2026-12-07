@@ -1,0 +1,27 @@
+[Unit]
+Description=Expenses API (coursework, Chornomord Yan)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=expenses
+Group=expenses
+WorkingDirectory=/opt/expenses-api
+ExecStart=/usr/bin/python3 -m expenses_api
+Environment=EXP_HOST=127.0.0.1
+Environment=EXP_PORT=8001
+Environment=EXP_DB=/var/lib/expenses-api/expenses.db
+Environment=EXP_LOG=/var/log/expenses-api/requests.log
+StateDirectory=expenses-api
+LogsDirectory=expenses-api
+Restart=on-failure
+RestartSec=2
+# Посилення ізоляції
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadOnlyPaths=/opt/expenses-api
+
+[Install]
+WantedBy=multi-user.target
