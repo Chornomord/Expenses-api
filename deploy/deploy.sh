@@ -33,6 +33,7 @@ step "4. Nginx"
 sudo cp "$DIR/deploy/nginx-api.conf" /etc/nginx/sites-available/$API.conf
 sudo ln -sf /etc/nginx/sites-available/$API.conf /etc/nginx/sites-enabled/
 sudo nginx -t && sudo systemctl reload nginx
+sleep 2   # reload асинхронний: дати воркерам підхопити новий конфіг
 
 step "5. Сайт"
 sudo mkdir -p /var/www/html/expenses
