@@ -83,3 +83,11 @@ def row(r):
 
 def rows(rs):
     return [dict(r) for r in rs]
+
+
+def close():
+    """Закрити з'єднання поточного потоку (викликається в кінці запиту)."""
+    c = getattr(_local, "conn", None)
+    if c is not None:
+        c.close()
+        _local.conn = None

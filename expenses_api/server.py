@@ -127,6 +127,8 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             reqlog.write(key, self.command, self.path, getattr(self, "_status", 0),
                          (time.perf_counter() - t0) * 1000, self.client_ip())
+            from . import db
+            db.close()
 
     def do_OPTIONS(self):
         self.send_response(204)
