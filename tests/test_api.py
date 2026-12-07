@@ -54,7 +54,8 @@ class ApiTest(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        cls.api.shutdown(); cls.nbu.shutdown()
+        for s in (cls.api, cls.nbu):
+            s.shutdown(); s.server_close()
 
     # --- службові
     def test_service_endpoints_are_public(self):
