@@ -2,7 +2,7 @@
 import re
 from datetime import date
 
-from . import db
+from . import db, nbu
 from .categories import int_id, owner
 from .server import ApiError, router
 
@@ -49,6 +49,41 @@ def validate(body, uid, partial=False):
     return out
 
 
+def with_uah(data, uid, eid=None):
+    """Рахує amount_uah за курсом НБУ на дату витрати.
+
+    Якщо НБУ недоступний і в кеші немає курсу, витрату все одно
+    зберігаємо (amount_uah = NULL) — її перерахує /v1/stats пізніше.
+    """
+    if eid is not None:
+        cur = db.conn().execute("SELECT amount, currency, spent_on FROM expenses WHERE id=?", (eid,)).fetchone()
+        merged = {**dict(cur), **data}
+    else:
+        merged = data
+    if merged["currency"] == "UAH":
+        data["rate"], data["amount_uah"] = 1.0, merged["amount"]
+        return data
+    try:
+        r, info = nbu.rate(merged["currency"], date.fromisoformat(merged["spent_on"]))
+        data["rate"], data["amount_uah"] = r, round(merged["amount"] * r, 2)
+    except ApiError as e:
+        if e.status == 400:      # невідома валюта — помилка клієнта
+            raise
+        data["rate"] = data["amount_uah"] = None
+    return data
+
+
+def fill_missing_uah(uid):
+    """Дорахувати amount_uah там, де під час створення НБУ був недоступний."""
+    rs = db.conn().execute("SELECT id FROM expenses WHERE owner=? AND amount_uah IS NULL", (uid,)).fetchall()
+    for r in rs:
+        data = with_uah({}, uid, r["id"])
+        if data.get("amount_uah") is not None:
+            with db.conn() as c:
+                c.execute("UPDATE expenses SET rate=?, amount_uah=? WHERE id=?",
+                          (data["rate"], data["amount_uah"], r["id"]))
+
+
 def fetch(eid, uid):
     r = db.conn().execute(f"SELECT {FIELDS} FROM expenses e LEFT JOIN categories c ON c.id=e.category_id "
                           "WHERE e.id=? AND e.owner=?", (eid, uid)).fetchone()
@@ -88,7 +123,7 @@ def get_expense(req):
 @router.add("POST", "/v1/expenses",
             summary="Додати витрату {amount, currency?, category_id?, description?, spent_on?}")
 def create_expense(req):
-    data = validate(req.json(), owner(req))
+    data = with_uah(validate(req.json(), owner(req)), owner(req))
     cols = ", ".join(["owner", *data])
     marks = ", ".join("?" * (len(data) + 1))
     with db.conn() as c:
@@ -101,6 +136,8 @@ def update_expense(req):
     eid = int_id(req.params["id"])
     fetch(eid, owner(req))
     data = validate(req.json(), owner(req), partial=True)
+    if {"amount", "currency", "spent_on"} & data.keys():
+        data = with_uah(data, owner(req), eid)
     if data:
         sets = ", ".join(f"{k}=?" for k in data)
         with db.conn() as c:
