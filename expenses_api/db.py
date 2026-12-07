@@ -5,6 +5,15 @@ import threading
 from . import config
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS api_keys (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT NOT NULL,
+    key_hash    TEXT NOT NULL UNIQUE,      -- sha256(ключа), сам ключ не зберігаємо
+    prefix      TEXT NOT NULL,             -- перші символи, щоб розрізняти ключі
+    active      INTEGER NOT NULL DEFAULT 1,
+    rate_limit  INTEGER NOT NULL DEFAULT 60, -- запитів за хвилину
+    created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+);
 CREATE TABLE IF NOT EXISTS categories (
     id      INTEGER PRIMARY KEY AUTOINCREMENT,
     owner   INTEGER NOT NULL,

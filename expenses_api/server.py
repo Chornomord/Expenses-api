@@ -96,6 +96,10 @@ class Handler(BaseHTTPRequestHandler):
                     raise ApiError(405, "method not allowed", allowed=sorted(set(params)))
                 raise ApiError(404, "not found")
             req = Request(self, params)
+            if not route.public:
+                from .auth import authenticate
+                key = authenticate(self.headers)
+                req.key_id, req.key = key["id"], key
             result = route.handler(req)
             status, body = result[0], result[1]
             headers = result[2] if len(result) > 2 else None
