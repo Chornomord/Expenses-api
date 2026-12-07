@@ -13,3 +13,7 @@ LOG_PATH = os.environ.get("EXP_LOG", str(ROOT / "requests.log"))
 ALLOWED_ORIGINS = [o for o in os.environ.get(
     "EXP_ORIGINS", "https://yan-chornomord.politechlinux.webuniverseua.com"
 ).split(",") if o]
+
+# Зовнішнє джерело: офіційні курси НБУ (публічне API без ключа)
+NBU_URL = os.environ.get("EXP_NBU_URL", "https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange")
+NBU_TIMEOUT = float(os.environ.get("EXP_NBU_TIMEOUT", "5"))

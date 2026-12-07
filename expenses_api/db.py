@@ -14,6 +14,15 @@ CREATE TABLE IF NOT EXISTS api_keys (
     rate_limit  INTEGER NOT NULL DEFAULT 60, -- запитів за хвилину
     created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
+CREATE TABLE IF NOT EXISTS rates (
+    rate_date  TEXT NOT NULL,              -- YYYY-MM-DD
+    code       TEXT NOT NULL,              -- USD, EUR...
+    name       TEXT NOT NULL,
+    rate       REAL NOT NULL,              -- гривень за 1 одиницю
+    fetched_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    PRIMARY KEY (rate_date, code)
+);
+
 CREATE TABLE IF NOT EXISTS categories (
     id      INTEGER PRIMARY KEY AUTOINCREMENT,
     owner   INTEGER NOT NULL,

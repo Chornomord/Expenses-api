@@ -120,7 +120,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def run():
-    from . import db, categories, expenses  # noqa: F401  (реєструє маршрути)
+    from . import db, categories, expenses, rates_api  # noqa: F401  (реєструє маршрути)
     db.init()
     srv = ThreadingHTTPServer((config.HOST, config.PORT), Handler)
     print(f"Expenses API {VERSION} ({GIT['short']}) on http://{config.HOST}:{config.PORT}", flush=True)
