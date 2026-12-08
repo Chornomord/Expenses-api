@@ -12,7 +12,12 @@ step() { echo; echo "${Y}=== $* ===${N}"; }
 step "1. Користувач і код"
 id expenses &>/dev/null || sudo useradd --system --home "$DIR" --shell /usr/sbin/nologin expenses
 if [ -d "$DIR/.git" ]; then
+  before=$(git -C "$DIR" rev-parse HEAD)
   sudo -u expenses git -C "$DIR" pull --ff-only
+  # Скрипт міг оновитися разом з кодом — перезапустити вже нову версію
+  if [ "$before" != "$(git -C "$DIR" rev-parse HEAD)" ] && [ -z "${DEPLOY_REEXEC:-}" ]; then
+    DEPLOY_REEXEC=1 exec bash "$DIR/deploy/deploy.sh"
+  fi
 else
   sudo git clone "$REPO" "$DIR" && sudo chown -R expenses:expenses "$DIR"
 fi
@@ -37,8 +42,17 @@ sudo cp "$DIR/deploy/expenses-api.service" /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable expenses-api
 sudo systemctl restart expenses-api
-sleep 1
-systemctl is-active expenses-api
+for i in $(seq 1 15); do
+  state=$(systemctl is-active expenses-api || true)
+  [ "$state" = "active" ] && break
+  sleep 1
+done
+echo "$state"
+if [ "$state" != "active" ]; then
+  echo "Служба не запустилась. Останні рядки журналу:"
+  sudo journalctl -u expenses-api -n 20 --no-pager
+  exit 1
+fi
 
 step "4. Nginx"
 sudo cp "$DIR/deploy/nginx-api.conf" /etc/nginx/sites-available/$API.conf
