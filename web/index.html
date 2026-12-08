@@ -21,6 +21,7 @@ table { width: 100%; border-collapse: collapse; font-size: 14px; }
 td, th { padding: 6px 4px; border-bottom: 1px solid var(--b); text-align: left; } td.num, th.num { text-align: right; }
 .mut { color: var(--mut); font-size: 13px; } .dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; }
 .bar { height: 8px; background: var(--acc); border-radius: 4px; }
+tr.month td { font-weight: 600; padding-top: 14px; border-bottom: 2px solid var(--b); }
 #msg { position: fixed; bottom: 16px; right: 16px; padding: 10px 14px; border-radius: 8px; background: #c0392b; color: #fff; display: none; }
 @media (max-width: 720px) { main { grid-template-columns: 1fr; } }
 </style>
@@ -112,11 +113,19 @@ async function loadCats() {
 }
 
 async function loadExp() {
-  const d = await api("GET", "/v1/expenses?limit=50");
+  const d = await api("GET", "/v1/expenses?limit=500");
   $("cnt").textContent = `(${d.total})`;
-  $("exp").innerHTML = d.items.map(e => `<tr><td>${e.spent_on}</td><td>${esc(e.category || "—")}</td><td>${esc(e.description)}</td>
-    <td class="num">${money(e.amount, e.currency)}</td><td class="num">${money(e.amount_uah, "₴")}</td>
-    <td class="num"><button data-exp="${e.id}">✕</button></td></tr>`).join("") || '<tr><td colspan="6" class="mut">Ще немає витрат</td></tr>';
+  if (!d.items.length) { $("exp").innerHTML = '<tr><td colspan="6" class="mut">Ще немає витрат</td></tr>'; return; }
+  const months = {};
+  for (const e of d.items) (months[e.spent_on.slice(0, 7)] ??= []).push(e);
+  $("exp").innerHTML = Object.entries(months).map(([m, items]) => {
+    const total = items.reduce((s, e) => s + (e.amount_uah || 0), 0);
+    const title = new Date(m + "-01").toLocaleDateString("uk-UA", { month: "long", year: "numeric" });
+    return `<tr class="month"><td colspan="4">${title} · ${items.length} шт.</td><td class="num">${money(total, "₴")}</td><td></td></tr>` +
+      items.map(e => `<tr><td>${e.spent_on}</td><td>${esc(e.category || "—")}</td><td>${esc(e.description)}</td>
+        <td class="num">${money(e.amount, e.currency)}</td><td class="num">${money(e.amount_uah, "₴")}</td>
+        <td class="num"><button data-exp="${e.id}">✕</button></td></tr>`).join("");
+  }).join("");
 }
 
 async function loadStats() {
