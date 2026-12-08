@@ -141,7 +141,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def run():
-    from . import db, categories, expenses, rates_api, stats, account, docs, auth_api  # noqa: F401  (реєструє маршрути)
+    from . import db, categories, expenses, rates_api, stats, account, docs, auth_api, conversions  # noqa: F401  (реєструє маршрути)
     db.init()
     from .auth import dummy_hash
     dummy_hash()  # обчислити заздалегідь, щоб перший вхід не відрізнявся за часом

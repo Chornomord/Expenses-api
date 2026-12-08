@@ -70,6 +70,17 @@ CREATE TABLE IF NOT EXISTS expenses (
     rate         REAL,
     created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
+CREATE TABLE IF NOT EXISTS conversions (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner       INTEGER NOT NULL,
+    amount      REAL NOT NULL,
+    from_cur    TEXT NOT NULL,
+    to_cur      TEXT NOT NULL,
+    result      REAL NOT NULL,
+    rate        REAL NOT NULL,
+    rate_date   TEXT NOT NULL,
+    created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+);
 CREATE INDEX IF NOT EXISTS idx_expenses_owner_date ON expenses(owner, spent_on);
 """
 
