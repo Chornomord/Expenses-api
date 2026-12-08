@@ -148,7 +148,7 @@ $("fExp").onsubmit = async ev => {
 $("fCat").onsubmit = async ev => {
   ev.preventDefault();
   const f = Object.fromEntries(new FormData(ev.target));
-  try { await api("POST", "/v1/categories", f); ev.target.name.value = ""; await loadCats(); } catch (e) { toast(e.message); }
+    try { await api("POST", "/v1/categories", f); ev.target.name.value = ""; await loadCats(); ev.target.color.value = "#" + Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, "0"); } catch (e) { toast(e.message); }
 };
 $("fConv").onsubmit = async ev => {
   ev.preventDefault();
