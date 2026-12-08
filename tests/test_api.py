@@ -14,22 +14,25 @@ from http.server import HTTPServer, ThreadingHTTPServer
 
 TMP = tempfile.mkdtemp()
 os.environ.update(EXP_DB=os.path.join(TMP, "t.db"), EXP_LOG=os.path.join(TMP, "t.log"),
-                  EXP_NBU_URL="http://127.0.0.1:18099/x", EXP_NBU_TIMEOUT="1")
+                  EXP_NBU_URL="http://127.0.0.1:18099/x", EXP_NBU_TIMEOUT="1",
+                  EXP_PBKDF2_ITER="1000", EXP_LOGIN_LIMIT="1000")
 
 from expenses_api import auth, db  # noqa: E402
 from expenses_api import server  # noqa: E402
-from expenses_api import account, categories, docs, expenses, rates_api, stats  # noqa: E402,F401
+from expenses_api import account, auth_api, categories, conversions, docs, expenses, rates_api, stats  # noqa: E402,F401
 from tests import mock_nbu  # noqa: E402
 
 BASE = "http://127.0.0.1:18001"
 
 
-def call(method, path, body=None, key=None):
+def call(method, path, body=None, key=None, token=None):
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(BASE + path, data=data, method=method)
     req.add_header("Content-Type", "application/json")
     if key:
         req.add_header("X-API-Key", key)
+    if token:
+        req.add_header("Authorization", "Bearer " + token)
     try:
         with urllib.request.urlopen(req) as r:
             raw = r.read()
@@ -125,6 +128,51 @@ class ApiTest(unittest.TestCase):
         s, b, _ = call("GET", "/v1/stats/top?limit=1", key=self.key)
         self.assertEqual(s, 200)
         self.assertEqual(len(b), 1)
-        
+
+    # --- логін і пароль
+    def test_login_flow(self):
+        k = auth.create_key("login-user", rate_limit=1000)
+        self.assertEqual(call("PUT", "/v1/auth/credentials", {"username": "user1", "password": "secret-pass"}, k)[0], 200)
+        s, b, _ = call("POST", "/v1/auth/login", {"username": "USER1", "password": "secret-pass"})
+        self.assertEqual(s, 200)
+        tok = b["token"]
+        s, me, _ = call("GET", "/v1/me", token=tok)
+        self.assertEqual((s, me["username"], me["auth_via"]), (200, "user1", "session"))
+        self.assertEqual(call("POST", "/v1/auth/logout", token=tok)[0], 204)
+        self.assertEqual(call("GET", "/v1/me", token=tok)[0], 401)
+
+    def test_login_does_not_reveal_accounts(self):
+        k = auth.create_key("reveal", rate_limit=1000)
+        call("PUT", "/v1/auth/credentials", {"username": "known", "password": "secret-pass"}, k)
+        wrong = call("POST", "/v1/auth/login", {"username": "known", "password": "bad-pass-1"})
+        unknown = call("POST", "/v1/auth/login", {"username": "nobody", "password": "bad-pass-1"})
+        self.assertEqual((wrong[0], wrong[1]), (unknown[0], unknown[1]))
+        self.assertEqual(wrong[0], 401)
+
+    def test_credentials_validation_and_conflict(self):
+        k1, k2 = auth.create_key("c1"), auth.create_key("c2")
+        self.assertEqual(call("PUT", "/v1/auth/credentials", {"username": "ab", "password": "secret-pass"}, k1)[0], 400)
+        self.assertEqual(call("PUT", "/v1/auth/credentials", {"username": "taken", "password": "short"}, k1)[0], 400)
+        self.assertEqual(call("PUT", "/v1/auth/credentials", {"username": "taken", "password": "secret-pass"}, k1)[0], 200)
+        self.assertEqual(call("PUT", "/v1/auth/credentials", {"username": "taken", "password": "secret-pass"}, k2)[0], 409)
+
+    # --- конвертації і статистика по місяцях
+    def test_conversions_crud(self):
+        s, c, _ = call("POST", "/v1/conversions", {"amount": 100, "from": "USD", "to": "UAH"}, self.key)
+        self.assertEqual((s, c["result"]), (201, 4125.0))
+        self.assertIn(c["id"], [x["id"] for x in call("GET", "/v1/conversions", key=self.key)[1]])
+        self.assertEqual(call("DELETE", f"/v1/conversions/{c['id']}", key=self.other)[0], 404)
+        self.assertEqual(call("DELETE", f"/v1/conversions/{c['id']}", key=self.key)[0], 204)
+
+    def test_stats_month_and_colors(self):
+        k = auth.create_key("stats-month", rate_limit=1000)
+        cat = call("POST", "/v1/categories", {"name": "Кава", "color": "#123abc"}, k)[1]
+        call("POST", "/v1/expenses", {"amount": 50, "category_id": cat["id"], "spent_on": "2026-11-10"}, k)
+        call("POST", "/v1/expenses", {"amount": 70, "category_id": cat["id"], "spent_on": "2026-10-10"}, k)
+        s, b, _ = call("GET", "/v1/stats/summary?month=2026-11", key=k)
+        self.assertEqual((s, b["total"], b["by_category"][0]["color"]), (200, 50.0, "#123abc"))
+        self.assertEqual(call("GET", "/v1/stats/summary?month=2026-13", key=k)[0], 400)
+
+
 if __name__ == "__main__":
     unittest.main()
