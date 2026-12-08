@@ -10,6 +10,8 @@
 |---|---|
 | API | https://api.yan-chornomord.politechlinux.webuniverseua.com |
 | Сайт | https://yan-chornomord.politechlinux.webuniverseua.com/expenses/ |
+| API (власний домен) | https://api.expenses.chornomord.com |
+| Сайт (власний домен) | https://expenses.chornomord.com |
 | Карта ендпоінтів | https://api.yan-chornomord.politechlinux.webuniverseua.com/endpoints |
 | OpenAPI | https://api.yan-chornomord.politechlinux.webuniverseua.com/openapi.json |
 
@@ -31,8 +33,8 @@
 
 ## Автентифікація
 
-Усі основні ендпоінти вимагають заголовок `X-API-Key`. Без ключа або з невірним/відкликаним
-ключем — `401`. Ключі видає адміністратор:
+Усі основні ендпоінти вимагають **або** заголовок `X-API-Key`, **або** `Authorization: Bearer <токен сесії>`.
+Без них або з невірними даними — `401`. Ключі видає адміністратор:
 
 ```bash
 python3 manage.py create-key "Ім'я" --limit 60   # ключ показується один раз
@@ -40,7 +42,19 @@ python3 manage.py list-keys
 python3 manage.py revoke-key 3
 ```
 
-У базі зберігається **лише SHA-256-хеш** ключа. Дані (категорії, витрати) прив'язані до ключа:
+### Логін і пароль
+
+Власник ключа один раз задає логін і пароль (`PUT /v1/auth/credentials` з `X-API-Key`),
+далі входить без ключа: `POST /v1/auth/login {username, password}` → токен сесії на 30 днів.
+
+- Паролі: PBKDF2-HMAC-SHA256, 600 000 ітерацій, випадкова сіль.
+- Неіснуючий логін і неправильний пароль дають **однакову** відповідь
+  `401 {"error": "invalid username or password"}` за однаковий час (для неіснуючого логіну
+  рахується фіктивний хеш) — не можна дізнатися, чи існує акаунт.
+- Не більше 10 спроб входу за хвилину з однієї IP (`429`).
+- Нові логін/пароль скасовують усі попередні сесії ключа. `POST /v1/auth/logout` — вихід.
+
+У базі зберігається **лише SHA-256-хеш** ключа (і токенів сесій). Дані (категорії, витрати) прив'язані до ключа:
 кожен ключ бачить тільки своє.
 
 **Rate limit:** не більше N запитів за 60 секунд для кожного ключа (N задається при створенні,
@@ -61,7 +75,13 @@ python3 manage.py revoke-key 3
 | GET | `/endpoints` | Карта всіх ендпоінтів (генерується з коду) |
 | GET | `/openapi.json` | Специфікація OpenAPI 3.0 |
 
-### Основні (потрібен `X-API-Key`) — 17 ендпоінтів
+### Вхід (публічний)
+
+| Метод | Шлях | Опис |
+|---|---|---|
+| POST | `/v1/auth/login` | Логін і пароль → токен сесії |
+
+### Основні (потрібен `X-API-Key` або сесія) — 22 ендпоінти
 
 | Метод | Шлях | Опис |
 |---|---|---|
@@ -77,9 +97,14 @@ python3 manage.py revoke-key 3
 | GET | `/v1/rates` | Курси НБУ на дату `?date=YYYY-MM-DD` |
 | GET | `/v1/rates/{code}` | Курс однієї валюти |
 | GET | `/v1/convert` | `?amount=100&from=USD&to=EUR&date=` |
-| GET | `/v1/stats/summary` | Підсумок за період по категоріях `?from=&to=&currency=` |
+| GET | `/v1/stats/summary` | Підсумок по категоріях (з кольорами) `?month=YYYY-MM` або `?from=&to=`, `&currency=` |
 | GET | `/v1/stats/monthly` | Витрати по місяцях |
 | GET | `/v1/stats/top` | Найбільші витрати за сумою в гривнях `?limit=5&from=&to=` |
+| GET | `/v1/conversions` | Збережені конвертації |
+| POST | `/v1/conversions` | Конвертувати за курсом НБУ і зберегти `{amount, from, to, date?}` |
+| DELETE | `/v1/conversions/{id}` | Видалити збережену конвертацію |
+| PUT | `/v1/auth/credentials` | Задати/змінити логін і пароль `{username, password}` |
+| POST | `/v1/auth/logout` | Завершити сесію |
 | GET | `/v1/me` | Поточний ключ, ліміт, кількість запитів |
 | GET | `/v1/logs` | Останні запити поточного ключа |
 
@@ -117,10 +142,13 @@ curl -i $API/v1/expenses            # 401
 ```bash
 python3 manage.py create-key "dev"
 python3 -m expenses_api                    # http://127.0.0.1:8001
-python3 -m unittest -v                     # 10 інтеграційних тестів з моком НБУ
+python3 -m unittest -v                     # 16 інтеграційних тестів з моком НБУ
 ```
 
 ## Розгортання
+
+Власний домен (Cloudflare, A-записи `expenses` і `api.expenses` → 136.114.43.127, **DNS only**):
+`deploy/setup-chornomord.sh` перевіряє DNS, отримує сертифікат і вмикає `deploy/nginx-chornomord.conf`.
 
 `deploy/deploy.sh` — клонує/оновлює репозиторій у `/opt/expenses-api`, проганяє тести,
 встановлює `deploy/expenses-api.service` і `deploy/nginx-api.conf`, копіює `web/` у

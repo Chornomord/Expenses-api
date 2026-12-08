@@ -32,6 +32,11 @@ systemctl is-active expenses-api
 step "4. Nginx"
 sudo cp "$DIR/deploy/nginx-api.conf" /etc/nginx/sites-available/$API.conf
 sudo ln -sf /etc/nginx/sites-available/$API.conf /etc/nginx/sites-enabled/
+# власний домен — лише якщо для нього вже отримано сертифікат (deploy/setup-chornomord.sh)
+if [ -d /etc/letsencrypt/live/expenses.chornomord.com ]; then
+  sudo cp "$DIR/deploy/nginx-chornomord.conf" /etc/nginx/sites-available/expenses.chornomord.com.conf
+  sudo ln -sf /etc/nginx/sites-available/expenses.chornomord.com.conf /etc/nginx/sites-enabled/
+fi
 sudo nginx -t && sudo systemctl reload nginx
 sleep 2   # reload асинхронний: дати воркерам підхопити новий конфіг
 
