@@ -5,7 +5,7 @@ import calendar
 import re
 from datetime import date
 
-from . import db, nbu
+from . import crypto, db, nbu
 from .categories import int_id, owner
 from .expenses import fill_missing_uah, parse_date
 from .server import ApiError, router
@@ -57,7 +57,7 @@ def summary(req):
     return 200, {
         "currency": cur, "count": tot[0], "total": conv(total),
         "month": req.query.get("month"),
-        "by_category": [{"category_id": r["category_id"], "category": r["category"], "color": r["color"],
+        "by_category": [{"category_id": r["category_id"], "category": crypto.decrypt(r["category"], "category"), "color": r["color"],
                          "count": r["count"], "total": conv(r["uah"]),
                          "share": round(r["uah"] / total * 100, 1) if total else 0} for r in rs],
         "conversion": rate_info, "not_converted": pending,
@@ -84,4 +84,4 @@ def top(req):
         f"SELECT e.id, e.spent_on, e.description, e.amount, e.currency, e.amount_uah "
         f"FROM expenses e WHERE {where} ORDER BY e.amount_uah DESC LIMIT ?",
         (*args, limit)).fetchall()
-    return 200, db.rows(rs)
+    return 200, [{**db.row(r), "description": crypto.decrypt(r["description"], "description")} for r in rs]

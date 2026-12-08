@@ -35,24 +35,22 @@ tr.month td { font-weight: 600; padding-top: 14px; border-bottom: 2px solid var(
 </style>
 </head>
 <body>
-<header>
+<header id="top" class="hidden">
   <h1>💸 Expenses — трекер витрат з курсами НБУ</h1>
   <span class="mut" id="who"></span>
-  <button id="logout" class="hidden">Вийти</button>
+  <button id="logout">Вийти</button>
 </header>
 
 <!-- Вхід / прив'язка логіна до ключа -->
 <form id="auth" class="hidden" autocomplete="on">
-  <h2 id="authTitle">Вхід</h2>
-  <div id="keyRow" class="hidden">
-    <input id="aKey" type="password" placeholder="Ключ API з попередньої версії (exp_…)" autocomplete="off">
-    <p class="mut" style="margin:6px 0 0">Ключ потрібен один раз: він підтверджує, що акаунт ваш. Далі вхід — лише за логіном і паролем.</p>
-  </div>
+  <h1 style="font-size:22px;margin:0 0 4px">💸 Expenses</h1>
+  <p class="mut" style="margin:0 0 10px">Трекер витрат з курсами НБУ</p>
+  <input id="aKey" class="hidden" type="password" placeholder="API ключ" autocomplete="off">
   <input id="aUser" placeholder="Логін" autocomplete="username" required>
   <input id="aPass" type="password" placeholder="Пароль" autocomplete="current-password" required>
   <p id="authErr"></p>
   <button class="primary" id="authBtn">Увійти</button>
-  <button type="button" class="link" id="authSwitch">Перший вхід: задати логін і пароль за ключем</button>
+  <button type="button" class="link" id="authSwitch">Увійти за API ключем</button>
 </form>
 
 <main id="app" class="hidden">
@@ -131,15 +129,17 @@ async function api(method, path, body, headers = {}) {
 // ---------- вхід ----------
 function showAuth(err = "") {
   TOKEN = ""; localStorage.removeItem("expToken");
-  $("app").classList.add("hidden"); $("logout").classList.add("hidden"); $("who").textContent = "";
+  $("app").classList.add("hidden"); $("top").classList.add("hidden"); $("who").textContent = "";
   $("auth").classList.remove("hidden"); $("authErr").textContent = err;
 }
 function setBindMode(on) {
   bindMode = on;
-  $("keyRow").classList.toggle("hidden", !on);
-  $("authTitle").textContent = on ? "Задати логін і пароль" : "Вхід";
+  $("aKey").classList.toggle("hidden", !on);
+  $("aKey").required = on;
+  $("aUser").placeholder = on ? "Новий логін" : "Логін";
+  $("aPass").placeholder = on ? "Новий пароль" : "Пароль";
   $("authBtn").textContent = on ? "Зберегти і увійти" : "Увійти";
-  $("authSwitch").textContent = on ? "← У мене вже є логін" : "Перший вхід: задати логін і пароль за ключем";
+  $("authSwitch").textContent = on ? "Увійти за логіном і паролем" : "Увійти за API ключем";
   $("aPass").autocomplete = on ? "new-password" : "current-password";
   $("authErr").textContent = "";
 }
@@ -164,7 +164,7 @@ $("auth").onsubmit = async ev => {
       e.status === 401 ? (bindMode ? "Невірний ключ API" : "Невірний логін або пароль") :
       e.status === 429 ? `Забагато спроб. Спробуйте через ${e.data?.retry_after_s ?? 60} с` :
       e.status === 409 ? "Такий логін уже зайнятий — оберіть інший" :
-      e.status === 400 ? (e.message.startsWith("username") ? "Логін: 3–32 символи (літери, цифри, _ . -)" : "Пароль: щонайменше 8 символів") :
+      e.status === 400 ? (e.message.startsWith("username") ? "Логін не може містити пробіли" : "Пароль: щонайменше 4 символи") :
       "Помилка: " + e.message;
   } finally { $("authBtn").disabled = false; }
 };
@@ -173,7 +173,7 @@ $("logout").onclick = async () => { try { await api("POST", "/v1/auth/logout"); 
 async function start() {
   const me = await api("GET", "/v1/me");
   $("who").textContent = `${me.name} (${me.username}) · ${me.rate_limit_per_min} запитів/хв`;
-  $("auth").classList.add("hidden"); $("app").classList.remove("hidden"); $("logout").classList.remove("hidden");
+  $("auth").classList.add("hidden"); $("app").classList.remove("hidden"); $("top").classList.remove("hidden");
   await Promise.all([loadCats(), loadExp(), loadStats(), loadRates(), loadConvs()]);
 }
 

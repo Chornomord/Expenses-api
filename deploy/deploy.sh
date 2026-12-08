@@ -18,6 +18,17 @@ else
 fi
 sudo -u expenses git -C "$DIR" log --oneline -3
 
+step "1b. Залежності і ключ шифрування"
+python3 -c "import cryptography" 2>/dev/null || sudo apt-get install -y -q python3-cryptography
+if [ ! -f /etc/expenses-api/secret.key ]; then
+  sudo install -d -m 700 -o expenses -g expenses /etc/expenses-api
+  sudo bash -c 'head -c 32 /dev/urandom > /etc/expenses-api/secret.key'
+  sudo chown expenses:expenses /etc/expenses-api/secret.key && sudo chmod 600 /etc/expenses-api/secret.key
+  echo "створено /etc/expenses-api/secret.key (ЗБЕРЕЖІТЬ КОПІЮ: без нього дані не розшифрувати)"
+else
+  echo "ключ шифрування вже є"
+fi
+
 step "2. Тести"
 sudo -u expenses bash -c "cd $DIR && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q 2>&1 | tail -3"
 

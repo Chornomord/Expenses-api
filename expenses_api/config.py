@@ -8,6 +8,8 @@ HOST = os.environ.get("EXP_HOST", "127.0.0.1")
 PORT = int(os.environ.get("EXP_PORT", "8001"))
 DB_PATH = os.environ.get("EXP_DB", str(ROOT / "expenses.db"))
 LOG_PATH = os.environ.get("EXP_LOG", str(ROOT / "requests.log"))
+# Ключ шифрування даних (окремо від бази!)
+KEY_FILE = os.environ.get("EXP_KEY_FILE", str(ROOT / "secret.key"))
 
 # Звідки дозволено звертатися з браузера (CORS)
 ALLOWED_ORIGINS = [o for o in os.environ.get(

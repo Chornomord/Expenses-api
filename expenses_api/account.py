@@ -1,5 +1,5 @@
 """Інформація про поточний ключ і його журнал запитів."""
-from . import db
+from . import crypto, db
 from .categories import int_id
 from .server import router
 
@@ -12,7 +12,7 @@ def me(req):
     last = c.execute("SELECT MAX(ts) FROM request_log WHERE key_id=?", (k["id"],)).fetchone()[0]
     cred = c.execute("SELECT username FROM credentials WHERE key_id=?", (k["id"],)).fetchone()
     return 200, {"id": k["id"], "name": k["name"], "key_prefix": k["prefix"] + "…",
-                 "username": cred["username"] if cred else None,
+                 "username": crypto.decrypt(cred["username"], "username") if cred else None,
                  "auth_via": "session" if "session_hash" in k else "api_key",
                  "rate_limit_per_min": k["rate_limit"], "requests_total": total, "last_request": last}
 

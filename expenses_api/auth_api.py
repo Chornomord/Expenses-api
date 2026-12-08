@@ -12,10 +12,10 @@
 import re
 import sqlite3
 
-from . import auth, config, db, ratelimit
+from . import auth, config, crypto, db, ratelimit
 from .server import ApiError, router
 
-USERNAME = re.compile(r"^[A-Za-z0-9_.-]{3,32}$")
+USERNAME = re.compile(r"^\S{1,64}$")   # будь-які символи без пробілів, від 1
 LOGIN_FAILED = "invalid username or password"
 
 
@@ -32,13 +32,15 @@ def login(req):
     if username and password:
         row = db.conn().execute(
             "SELECT c.key_id, c.username, c.pw_hash, k.name, k.active FROM credentials c "
-            "JOIN api_keys k ON k.id = c.key_id WHERE c.username = ?", (username,)).fetchone()
+            "JOIN api_keys k ON k.id = c.key_id WHERE c.username_idx = ?",
+            (crypto.blind_index(username),)).fetchone()
     stored = row["pw_hash"] if row else auth.dummy_hash()
     valid = auth.verify_password(password, stored)   # рахуємо завжди — однаковий час
     if not (row and valid and row["active"]):
         raise ApiError(401, LOGIN_FAILED)
     token, expires = auth.create_session(row["key_id"])
-    return 200, {"token": token, "expires_at": expires, "username": row["username"], "name": row["name"]}
+    return 200, {"token": token, "expires_at": expires, "username": crypto.decrypt(row["username"], "username"),
+                 "name": row["name"]}
 
 
 @router.add("POST", "/v1/auth/logout", summary="Завершити поточну сесію")
@@ -56,15 +58,17 @@ def set_credentials(req):
     username = str(body.get("username", "")).strip()
     password = str(body.get("password", ""))
     if not USERNAME.match(username):
-        raise ApiError(400, "username: 3..32 characters, letters, digits, _ . -")
-    if not 8 <= len(password) <= 128:
-        raise ApiError(400, "password: 8..128 characters")
+        raise ApiError(400, "username: 1..64 characters without spaces")
+    if not 4 <= len(password) <= 128:
+        raise ApiError(400, "password: 4..128 characters")
     try:
         with db.conn() as c:
-            c.execute("INSERT INTO credentials (key_id, username, pw_hash) VALUES (?, ?, ?) "
-                      "ON CONFLICT(key_id) DO UPDATE SET username=excluded.username, pw_hash=excluded.pw_hash, "
+            c.execute("INSERT INTO credentials (key_id, username, username_idx, pw_hash) VALUES (?, ?, ?, ?) "
+                      "ON CONFLICT(key_id) DO UPDATE SET username=excluded.username, "
+                      "username_idx=excluded.username_idx, pw_hash=excluded.pw_hash, "
                       "updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now')",
-                      (req.key_id, username, auth.hash_password(password)))
+                      (req.key_id, crypto.encrypt(username, "username"), crypto.blind_index(username),
+                       auth.hash_password(password)))
             # новий пароль — усі старі сесії цього ключа недійсні
             c.execute("DELETE FROM sessions WHERE key_id=?", (req.key_id,))
     except sqlite3.IntegrityError:

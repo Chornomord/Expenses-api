@@ -6,4 +6,4 @@ __pycache__/
 *.db-wal
 *.log
 .env
-.venv/
+.venv/secret.key

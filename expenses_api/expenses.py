@@ -2,7 +2,7 @@
 import re
 from datetime import date
 
-from . import db, nbu
+from . import crypto, db, nbu
 from .categories import int_id, owner
 from .server import ApiError, router
 
@@ -41,7 +41,8 @@ def validate(body, uid, partial=False):
                 raise ApiError(400, "category_id: unknown category")
         out["category_id"] = cid
     if "description" in body:
-        out["description"] = str(body["description"])[:200]
+        text = str(body["description"])[:200]
+        out["description"] = crypto.encrypt(text, "description") if text else ""
     if "spent_on" in body or not partial:
         out["spent_on"] = parse_date(body.get("spent_on", date.today().isoformat()), "spent_on")
         if out["spent_on"] > date.today().isoformat():
@@ -84,12 +85,22 @@ def fill_missing_uah(uid):
                           (data["rate"], data["amount_uah"], r["id"]))
 
 
+def plain(r):
+    """Розшифрувати опис і назву категорії в рядку результату."""
+    d = db.row(r)
+    if "description" in d:
+        d["description"] = crypto.decrypt(d["description"], "description")
+    if "category" in d:
+        d["category"] = crypto.decrypt(d["category"], "category")
+    return d
+
+
 def fetch(eid, uid):
     r = db.conn().execute(f"SELECT {FIELDS} FROM expenses e LEFT JOIN categories c ON c.id=e.category_id "
                           "WHERE e.id=? AND e.owner=?", (eid, uid)).fetchone()
     if r is None:
         raise ApiError(404, "expense not found")
-    return db.row(r)
+    return plain(r)
 
 
 @router.add("GET", "/v1/expenses",
@@ -112,7 +123,7 @@ def list_expenses(req):
     rs = c.execute(f"SELECT {FIELDS} FROM expenses e LEFT JOIN categories c ON c.id=e.category_id "
                    f"WHERE {where} ORDER BY e.spent_on DESC, e.id DESC LIMIT ? OFFSET ?",
                    (*args, limit, offset)).fetchall()
-    return 200, {"total": total, "limit": limit, "offset": offset, "items": db.rows(rs)}
+    return 200, {"total": total, "limit": limit, "offset": offset, "items": [plain(r) for r in rs]}
 
 
 @router.add("GET", "/v1/expenses/{id}", summary="Одна витрата")

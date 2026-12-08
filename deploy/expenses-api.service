@@ -12,6 +12,7 @@ Environment=EXP_HOST=127.0.0.1
 Environment=EXP_PORT=8001
 Environment=EXP_DB=/var/lib/expenses-api/expenses.db
 Environment=EXP_LOG=/var/log/expenses-api/requests.log
+Environment=EXP_KEY_FILE=/etc/expenses-api/secret.key
 StateDirectory=expenses-api
 LogsDirectory=expenses-api
 Restart=on-failure

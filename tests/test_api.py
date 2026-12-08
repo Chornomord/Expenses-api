@@ -15,7 +15,8 @@ from http.server import HTTPServer, ThreadingHTTPServer
 TMP = tempfile.mkdtemp()
 os.environ.update(EXP_DB=os.path.join(TMP, "t.db"), EXP_LOG=os.path.join(TMP, "t.log"),
                   EXP_NBU_URL="http://127.0.0.1:18099/x", EXP_NBU_TIMEOUT="1",
-                  EXP_PBKDF2_ITER="1000", EXP_LOGIN_LIMIT="1000")
+                  EXP_PBKDF2_ITER="1000", EXP_LOGIN_LIMIT="1000",
+                  EXP_KEY_FILE=os.path.join(TMP, "secret.key"))
 
 from expenses_api import auth, db  # noqa: E402
 from expenses_api import server  # noqa: E402
@@ -151,8 +152,8 @@ class ApiTest(unittest.TestCase):
 
     def test_credentials_validation_and_conflict(self):
         k1, k2 = auth.create_key("c1"), auth.create_key("c2")
-        self.assertEqual(call("PUT", "/v1/auth/credentials", {"username": "ab", "password": "secret-pass"}, k1)[0], 400)
-        self.assertEqual(call("PUT", "/v1/auth/credentials", {"username": "taken", "password": "short"}, k1)[0], 400)
+        self.assertEqual(call("PUT", "/v1/auth/credentials", {"username": "with space", "password": "secret-pass"}, k1)[0], 400)
+        self.assertEqual(call("PUT", "/v1/auth/credentials", {"username": "taken", "password": "abc"}, k1)[0], 400)
         self.assertEqual(call("PUT", "/v1/auth/credentials", {"username": "taken", "password": "secret-pass"}, k1)[0], 200)
         self.assertEqual(call("PUT", "/v1/auth/credentials", {"username": "taken", "password": "secret-pass"}, k2)[0], 409)
 
@@ -172,6 +173,25 @@ class ApiTest(unittest.TestCase):
         s, b, _ = call("GET", "/v1/stats/summary?month=2026-11", key=k)
         self.assertEqual((s, b["total"], b["by_category"][0]["color"]), (200, 50.0, "#123abc"))
         self.assertEqual(call("GET", "/v1/stats/summary?month=2026-13", key=k)[0], 400)
+
+    def test_short_credentials_allowed(self):
+        k = auth.create_key("short")
+        self.assertEqual(call("PUT", "/v1/auth/credentials", {"username": "я", "password": "1234"}, k)[0], 200)
+        self.assertEqual(call("POST", "/v1/auth/login", {"username": "Я", "password": "1234"})[0], 200)
+
+    # --- шифрування в базі
+    def test_data_encrypted_at_rest(self):
+        k = auth.create_key("enc", rate_limit=1000)
+        call("PUT", "/v1/auth/credentials", {"username": "secretuser", "password": "1234"}, k)
+        cat = call("POST", "/v1/categories", {"name": "Таємна категорія"}, k)[1]
+        e = call("POST", "/v1/expenses", {"amount": 5, "category_id": cat["id"], "description": "Таємний опис"}, k)[1]
+        self.assertEqual((cat["name"], e["description"], e["category"]),
+                         ("Таємна категорія", "Таємний опис", "Таємна категорія"))
+        raw = open(os.environ["EXP_DB"], "rb").read() + b"".join(
+            open(os.environ["EXP_DB"] + sfx, "rb").read() for sfx in ("-wal",) if os.path.exists(os.environ["EXP_DB"] + sfx))
+        for secret in ("Таємна категорія", "Таємний опис", "secretuser"):
+            self.assertNotIn(secret.encode(), raw)
+        self.assertEqual(call("POST", "/v1/categories", {"name": "таємна КАТЕГОРІЯ"}, k)[0], 409)
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
 import re
 import sqlite3
 
-from . import db
+from . import crypto, db
 from .server import ApiError, router
 
 COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -27,18 +27,24 @@ def validate(body, partial=False):
     return out
 
 
+def plain(r):
+    d = db.row(r)
+    d["name"] = crypto.decrypt(d["name"], "category")
+    return d
+
+
 def get_or_404(cid, uid):
     r = db.conn().execute("SELECT id, name, color FROM categories WHERE id=? AND owner=?", (cid, uid)).fetchone()
     if r is None:
         raise ApiError(404, "category not found")
-    return db.row(r)
+    return plain(r)
 
 
 @router.add("GET", "/v1/categories", summary="Список категорій")
 def list_categories(req):
-    rs = db.conn().execute("SELECT id, name, color FROM categories WHERE owner=? ORDER BY name",
-                           (owner(req),)).fetchall()
-    return 200, db.rows(rs)
+    rs = db.conn().execute("SELECT id, name, color FROM categories WHERE owner=?", (owner(req),)).fetchall()
+    # назви зашифровані, тому сортуємо вже після розшифрування
+    return 200, sorted((plain(r) for r in rs), key=lambda c: c["name"].casefold())
 
 
 @router.add("POST", "/v1/categories", summary="Створити категорію {name, color?}")
@@ -46,8 +52,9 @@ def create_category(req):
     data = validate(req.json())
     try:
         with db.conn() as c:
-            cur = c.execute("INSERT INTO categories (owner, name, color) VALUES (?, ?, ?)",
-                            (owner(req), data["name"], data.get("color", "#888888")))
+            cur = c.execute("INSERT INTO categories (owner, name, name_idx, color) VALUES (?, ?, ?, ?)",
+                            (owner(req), crypto.encrypt(data["name"], "category"),
+                             crypto.blind_index(owner(req), data["name"]), data.get("color", "#888888")))
     except sqlite3.IntegrityError:
         raise ApiError(409, "category with this name already exists")
     return 201, get_or_404(cur.lastrowid, owner(req))
@@ -58,6 +65,9 @@ def update_category(req):
     cid = int_id(req.params["id"])
     get_or_404(cid, owner(req))
     data = validate(req.json(), partial=True)
+    if "name" in data:
+        data["name_idx"] = crypto.blind_index(owner(req), data["name"])
+        data["name"] = crypto.encrypt(data["name"], "category")
     if data:
         sets = ", ".join(f"{k}=?" for k in data)
         try:

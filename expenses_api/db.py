@@ -16,7 +16,8 @@ CREATE TABLE IF NOT EXISTS api_keys (
 );
 CREATE TABLE IF NOT EXISTS credentials (
     key_id      INTEGER PRIMARY KEY REFERENCES api_keys(id),
-    username    TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    username    TEXT NOT NULL,             -- зашифровано (crypto.py)
+    username_idx TEXT,                     -- сліпий індекс для пошуку при вході
     pw_hash     TEXT NOT NULL,             -- pbkdf2_sha256$ітерації$сіль$хеш
     updated_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
@@ -53,9 +54,9 @@ CREATE TABLE IF NOT EXISTS rates (
 CREATE TABLE IF NOT EXISTS categories (
     id      INTEGER PRIMARY KEY AUTOINCREMENT,
     owner   INTEGER NOT NULL,
-    name    TEXT NOT NULL,
-    color   TEXT NOT NULL DEFAULT '#888888',
-    UNIQUE (owner, name)
+    name    TEXT NOT NULL,                  -- зашифровано
+    name_idx TEXT,                          -- сліпий індекс (owner, назва) для унікальності
+    color   TEXT NOT NULL DEFAULT '#888888'
 );
 
 CREATE TABLE IF NOT EXISTS expenses (
@@ -98,9 +99,45 @@ def conn() -> sqlite3.Connection:
     return c
 
 
+def _columns(c, table):
+    return {r["name"] for r in c.execute(f"PRAGMA table_info({table})")}
+
+
+def migrate(c):
+    """Оновлення бази попередніх версій: нові колонки і шифрування
+    відкритих даних. Безпечно запускати повторно."""
+    from . import crypto
+    changed = 0
+    if "username_idx" not in _columns(c, "credentials"):
+        c.execute("ALTER TABLE credentials ADD COLUMN username_idx TEXT")
+    if "name_idx" not in _columns(c, "categories"):
+        c.execute("ALTER TABLE categories ADD COLUMN name_idx TEXT")
+    for r in c.execute("SELECT key_id, username FROM credentials WHERE username NOT LIKE 'enc:%'").fetchall():
+        changed += 1
+        c.execute("UPDATE credentials SET username=?, username_idx=? WHERE key_id=?",
+                  (crypto.encrypt(r["username"], "username"), crypto.blind_index(r["username"]), r["key_id"]))
+    for r in c.execute("SELECT id, owner, name FROM categories WHERE name NOT LIKE 'enc:%'").fetchall():
+        changed += 1
+        c.execute("UPDATE categories SET name=?, name_idx=? WHERE id=?",
+                  (crypto.encrypt(r["name"], "category"), crypto.blind_index(r["owner"], r["name"]), r["id"]))
+    for r in c.execute("SELECT id, description FROM expenses WHERE description NOT LIKE 'enc:%' "
+                       "AND description <> ''").fetchall():
+        changed += 1
+        c.execute("UPDATE expenses SET description=? WHERE id=?",
+                  (crypto.encrypt(r["description"], "description"), r["id"]))
+    c.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_credentials_username ON credentials(username_idx)")
+    c.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_categories_name ON categories(owner, name_idx)")
+    return changed
+
+
 def init():
     with conn() as c:
         c.executescript(SCHEMA)
+        changed = migrate(c)
+    if changed:
+        # переписати файл бази, щоб у вільних сторінках не лишилось відкритого тексту
+        conn().execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        conn().execute("VACUUM")
 
 
 def row(r):
