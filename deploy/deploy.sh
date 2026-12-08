@@ -12,10 +12,10 @@ step() { echo; echo "${Y}=== $* ===${N}"; }
 step "1. Користувач і код"
 id expenses &>/dev/null || sudo useradd --system --home "$DIR" --shell /usr/sbin/nologin expenses
 if [ -d "$DIR/.git" ]; then
-  before=$(git -C "$DIR" rev-parse HEAD)
+  before=$(sudo -u expenses git -C "$DIR" rev-parse HEAD)
   sudo -u expenses git -C "$DIR" pull --ff-only
   # Скрипт міг оновитися разом з кодом — перезапустити вже нову версію
-  if [ "$before" != "$(git -C "$DIR" rev-parse HEAD)" ] && [ -z "${DEPLOY_REEXEC:-}" ]; then
+  if [ "$before" != "$(sudo -u expenses git -C "$DIR" rev-parse HEAD)" ] && [ -z "${DEPLOY_REEXEC:-}" ]; then
     DEPLOY_REEXEC=1 exec bash "$DIR/deploy/deploy.sh"
   fi
 else
