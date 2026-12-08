@@ -61,7 +61,7 @@ python3 manage.py revoke-key 3
 | GET | `/endpoints` | Карта всіх ендпоінтів (генерується з коду) |
 | GET | `/openapi.json` | Специфікація OpenAPI 3.0 |
 
-### Основні (потрібен `X-API-Key`) — 16 ендпоінтів
+### Основні (потрібен `X-API-Key`) — 17 ендпоінтів
 
 | Метод | Шлях | Опис |
 |---|---|---|
@@ -79,6 +79,7 @@ python3 manage.py revoke-key 3
 | GET | `/v1/convert` | `?amount=100&from=USD&to=EUR&date=` |
 | GET | `/v1/stats/summary` | Підсумок за період по категоріях `?from=&to=&currency=` |
 | GET | `/v1/stats/monthly` | Витрати по місяцях |
+| GET | `/v1/stats/top` | Найбільші витрати за сумою в гривнях `?limit=5&from=&to=` |
 | GET | `/v1/me` | Поточний ключ, ліміт, кількість запитів |
 | GET | `/v1/logs` | Останні запити поточного ключа |
 
