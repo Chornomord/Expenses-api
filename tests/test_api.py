@@ -120,6 +120,11 @@ class ApiTest(unittest.TestCase):
         s, b, _ = call("GET", "/v1/stats/summary?currency=USD", key=self.key)
         self.assertEqual(s, 200); self.assertEqual(b["currency"], "USD")
 
-
+    def test_top(self):
+        call("POST", "/v1/expenses", {"amount": 999}, self.key)
+        s, b, _ = call("GET", "/v1/stats/top?limit=1", key=self.key)
+        self.assertEqual(s, 200)
+        self.assertEqual(len(b), 1)
+        
 if __name__ == "__main__":
     unittest.main()
