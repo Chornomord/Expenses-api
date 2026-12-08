@@ -4,7 +4,7 @@
 from datetime import date
 
 from . import db, nbu
-from .categories import owner
+from .categories import int_id, owner
 from .expenses import fill_missing_uah, parse_date
 from .server import router
 
@@ -57,3 +57,15 @@ def monthly(req):
                            f"FROM expenses e WHERE {where} GROUP BY month ORDER BY month", args).fetchall()
     return 200, {"currency": cur, "conversion": rate_info,
                  "months": [{"month": r["month"], "count": r["count"], "total": conv(r["uah"])} for r in rs]}
+
+
+@router.add("GET", "/v1/stats/top", summary="Найбільші витрати ?limit=5&from=&to=")
+def top(req):
+    fill_missing_uah(owner(req))
+    where, args = period(req)
+    limit = min(int_id(req.query.get("limit", "5")), 50)
+    rs = db.conn().execute(
+        f"SELECT e.id, e.spent_on, e.description, e.amount, e.currency, e.amount_uah "
+        f"FROM expenses e WHERE {where} ORDER BY e.amount_uah DESC LIMIT ?",
+        (*args, limit)).fetchall()
+    return 200, db.rows(rs)
