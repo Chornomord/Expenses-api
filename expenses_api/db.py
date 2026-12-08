@@ -14,6 +14,21 @@ CREATE TABLE IF NOT EXISTS api_keys (
     rate_limit  INTEGER NOT NULL DEFAULT 60, -- запитів за хвилину
     created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
+CREATE TABLE IF NOT EXISTS credentials (
+    key_id      INTEGER PRIMARY KEY REFERENCES api_keys(id),
+    username    TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    pw_hash     TEXT NOT NULL,             -- pbkdf2_sha256$ітерації$сіль$хеш
+    updated_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    key_id      INTEGER NOT NULL REFERENCES api_keys(id),
+    token_hash  TEXT NOT NULL UNIQUE,      -- sha256(токена), як і для ключів
+    created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    expires_at  TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS request_log (
     id        INTEGER PRIMARY KEY AUTOINCREMENT,
     ts        TEXT NOT NULL,

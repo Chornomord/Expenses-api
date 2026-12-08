@@ -11,9 +11,14 @@ LOG_PATH = os.environ.get("EXP_LOG", str(ROOT / "requests.log"))
 
 # Звідки дозволено звертатися з браузера (CORS)
 ALLOWED_ORIGINS = [o for o in os.environ.get(
-    "EXP_ORIGINS", "https://yan-chornomord.politechlinux.webuniverseua.com"
+    "EXP_ORIGINS", "https://yan-chornomord.politechlinux.webuniverseua.com,https://expenses.chornomord.com"
 ).split(",") if o]
 
 # Зовнішнє джерело: офіційні курси НБУ (публічне API без ключа)
 NBU_URL = os.environ.get("EXP_NBU_URL", "https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange")
 NBU_TIMEOUT = float(os.environ.get("EXP_NBU_TIMEOUT", "5"))
+
+# Паролі: PBKDF2-HMAC-SHA256 (рекомендація OWASP — 600 000 ітерацій)
+PBKDF2_ITER = int(os.environ.get("EXP_PBKDF2_ITER", "600000"))
+SESSION_DAYS = int(os.environ.get("EXP_SESSION_DAYS", "30"))
+LOGIN_ATTEMPTS_PER_MIN = int(os.environ.get("EXP_LOGIN_LIMIT", "10"))

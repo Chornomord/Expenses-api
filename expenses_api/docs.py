@@ -8,7 +8,7 @@ def describe():
     out = []
     for r in router.routes:
         out.append({"method": r.method, "path": r.pattern, "auth": "public" if r.public else "X-API-Key",
-                    "kind": "service" if r.public else "main", "description": r.summary})
+                    "kind": r.kind, "description": r.summary})
     return out
 
 
@@ -17,7 +17,7 @@ def endpoints(req):
     items = describe()
     return 200, {"service": "Expenses API", "version": VERSION, "git": GIT["short"],
                  "base_url": "https://api.yan-chornomord.politechlinux.webuniverseua.com",
-                 "auth": "Header X-API-Key: <key>; missing/invalid key -> 401; over limit -> 429",
+                 "auth": "Header X-API-Key: <key> or Authorization: Bearer <session> (POST /v1/auth/login); missing/invalid -> 401; over limit -> 429",
                  "main_count": sum(1 for e in items if e["kind"] == "main"),
                  "endpoints": items}
 
@@ -32,7 +32,7 @@ def openapi(req):
                   for n in __import__("re").findall(r"\{(\w+)\}", p)]
         if params:
             op["parameters"] = params
-        if e["kind"] == "main":
+        if e["auth"] != "public":
             op["security"] = [{"ApiKey": []}]
             op["responses"].update({"401": {"description": "missing or invalid API key"},
                                     "429": {"description": "rate limit exceeded"}})

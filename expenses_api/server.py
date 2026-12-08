@@ -29,6 +29,7 @@ class Request:
         self.params = params
         self.headers = handler.headers
         self._body = None
+        self.ip = handler.client_ip()
 
     def json(self):
         if self._body is None:
@@ -71,7 +72,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Vary", "Origin")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-API-Key")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-API-Key, Authorization")
             self.send_header("Access-Control-Max-Age", "600")
 
     def respond(self, status, body=None, headers=None):
@@ -140,8 +141,10 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def run():
-    from . import db, categories, expenses, rates_api, stats, account, docs  # noqa: F401  (реєструє маршрути)
+    from . import db, categories, expenses, rates_api, stats, account, docs, auth_api  # noqa: F401  (реєструє маршрути)
     db.init()
+    from .auth import dummy_hash
+    dummy_hash()  # обчислити заздалегідь, щоб перший вхід не відрізнявся за часом
     srv = ThreadingHTTPServer((config.HOST, config.PORT), Handler)
     print(f"Expenses API {VERSION} ({GIT['short']}) on http://{config.HOST}:{config.PORT}", flush=True)
     srv.serve_forever()

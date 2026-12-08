@@ -3,12 +3,13 @@ import re
 
 
 class Route:
-    def __init__(self, method, pattern, handler, *, public=False, summary=""):
+    def __init__(self, method, pattern, handler, *, public=False, summary="", kind=None):
         self.method = method
         self.pattern = pattern
         self.handler = handler
         self.public = public          # True = службовий, без ключа
         self.summary = summary
+        self.kind = kind or ("service" if public else "main")
         regex = re.sub(r"\{(\w+)\}", r"(?P<\1>[^/]+)", pattern)
         self.regex = re.compile("^" + regex + "$")
 
@@ -17,9 +18,9 @@ class Router:
     def __init__(self):
         self.routes = []
 
-    def add(self, method, pattern, *, public=False, summary=""):
+    def add(self, method, pattern, *, public=False, summary="", kind=None):
         def deco(fn):
-            self.routes.append(Route(method, pattern, fn, public=public, summary=summary))
+            self.routes.append(Route(method, pattern, fn, public=public, summary=summary, kind=kind))
             return fn
         return deco
 
