@@ -10,6 +10,7 @@
 обмежені для кожної IP-адреси (429).
 """
 import re
+import secrets
 import sqlite3
 
 from . import auth, config, crypto, db, ratelimit
@@ -43,6 +44,39 @@ def login(req):
                  "name": row["name"]}
 
 
+@router.add("POST", "/v1/auth/register", public=True, kind="auth",
+            summary="Реєстрація {username, password, name?} → новий окремий акаунт і токен сесії")
+def register(req):
+    ok, _, retry = ratelimit.check(("register", req.ip), config.REGISTER_PER_MIN)
+    if not ok:
+        raise ApiError(429, "too many registrations", retry_after_s=retry)
+    body = req.json()
+    username = str(body.get("username", "")).strip()
+    password = str(body.get("password", ""))
+    name = " ".join(str(body.get("name") or username).split())[:60]
+    check_credentials(username, password)
+    # новий акаунт = новий ключ API; сам ключ нікому не показуємо — вхід лише за логіном
+    key = auth.PREFIX + secrets.token_urlsafe(24)
+    try:
+        with db.conn() as c:   # одна транзакція: або ключ і логін разом, або нічого
+            key_id = c.execute("INSERT INTO api_keys (name, key_hash, prefix, rate_limit) VALUES (?, ?, ?, 60)",
+                               (name, auth.hash_key(key), key[:10])).lastrowid
+            c.execute("INSERT INTO credentials (key_id, username, username_idx, pw_hash) VALUES (?, ?, ?, ?)",
+                      (key_id, crypto.encrypt(username, "username"), crypto.blind_index(username),
+                       auth.hash_password(password)))
+    except sqlite3.IntegrityError:
+        raise ApiError(409, "username is already taken")
+    token, expires = auth.create_session(key_id)
+    return 201, {"token": token, "expires_at": expires, "username": username, "name": name}
+
+
+def check_credentials(username, password):
+    if not USERNAME.match(username):
+        raise ApiError(400, "username: 1..64 characters without spaces")
+    if not 4 <= len(password) <= 128:
+        raise ApiError(400, "password: 4..128 characters")
+
+
 @router.add("POST", "/v1/auth/logout", summary="Завершити поточну сесію")
 def logout(req):
     if "session_hash" in req.key:
@@ -57,10 +91,7 @@ def set_credentials(req):
     body = req.json()
     username = str(body.get("username", "")).strip()
     password = str(body.get("password", ""))
-    if not USERNAME.match(username):
-        raise ApiError(400, "username: 1..64 characters without spaces")
-    if not 4 <= len(password) <= 128:
-        raise ApiError(400, "password: 4..128 characters")
+    check_credentials(username, password)
     try:
         with db.conn() as c:
             c.execute("INSERT INTO credentials (key_id, username, username_idx, pw_hash) VALUES (?, ?, ?, ?) "

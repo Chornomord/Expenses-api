@@ -15,7 +15,7 @@ from http.server import HTTPServer, ThreadingHTTPServer
 TMP = tempfile.mkdtemp()
 os.environ.update(EXP_DB=os.path.join(TMP, "t.db"), EXP_LOG=os.path.join(TMP, "t.log"),
                   EXP_NBU_URL="http://127.0.0.1:18099/x", EXP_NBU_TIMEOUT="1",
-                  EXP_PBKDF2_ITER="1000", EXP_LOGIN_LIMIT="1000",
+                  EXP_PBKDF2_ITER="1000", EXP_LOGIN_LIMIT="1000", EXP_REGISTER_LIMIT="1000",
                   EXP_KEY_FILE=os.path.join(TMP, "secret.key"))
 
 from expenses_api import auth, db  # noqa: E402
@@ -178,6 +178,20 @@ class ApiTest(unittest.TestCase):
         k = auth.create_key("short")
         self.assertEqual(call("PUT", "/v1/auth/credentials", {"username": "я", "password": "1234"}, k)[0], 200)
         self.assertEqual(call("POST", "/v1/auth/login", {"username": "Я", "password": "1234"})[0], 200)
+
+    def test_register_creates_separate_accounts(self):
+        s, a, _ = call("POST", "/v1/auth/register", {"username": "reg1", "password": "1111"})
+        self.assertEqual((s, a["name"]), (201, "reg1"))
+        s, b, _ = call("POST", "/v1/auth/register", {"username": "reg2", "password": "2222", "name": "Друг"})
+        self.assertEqual(s, 201)
+        self.assertEqual(call("POST", "/v1/auth/register", {"username": "REG1", "password": "3333"})[0], 409)
+        self.assertEqual(call("POST", "/v1/auth/register", {"username": "a b", "password": "3333"})[0], 400)
+        call("POST", "/v1/expenses", {"amount": 10}, token=a["token"])
+        call("PUT", "/v1/me", {"name": "Ян"}, token=a["token"])
+        me2 = call("GET", "/v1/me", token=b["token"])[1]
+        self.assertEqual((me2["username"], me2["name"]), ("reg2", "Друг"))
+        self.assertEqual(call("GET", "/v1/expenses", token=b["token"])[1]["total"], 0)
+        self.assertEqual(call("POST", "/v1/auth/login", {"username": "reg1", "password": "1111"})[0], 200)
 
     def test_change_name(self):
         k = auth.create_key("old-name", rate_limit=1000)

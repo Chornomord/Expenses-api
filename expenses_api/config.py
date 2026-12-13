@@ -24,3 +24,4 @@ NBU_TIMEOUT = float(os.environ.get("EXP_NBU_TIMEOUT", "5"))
 PBKDF2_ITER = int(os.environ.get("EXP_PBKDF2_ITER", "600000"))
 SESSION_DAYS = int(os.environ.get("EXP_SESSION_DAYS", "30"))
 LOGIN_ATTEMPTS_PER_MIN = int(os.environ.get("EXP_LOGIN_LIMIT", "10"))
+REGISTER_PER_MIN = int(os.environ.get("EXP_REGISTER_LIMIT", "3"))   # реєстрацій з однієї IP за хвилину

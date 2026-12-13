@@ -53,8 +53,10 @@ tr.month td { font-weight: 600; padding-top: 14px; border-bottom: 2px solid var(
   <input id="aKey" class="hidden" type="password" placeholder="API ключ" autocomplete="off">
   <input id="aUser" placeholder="Логін" autocomplete="username" required>
   <input id="aPass" type="password" placeholder="Пароль" autocomplete="current-password" required>
+  <input id="aName" class="hidden" placeholder="Ім'я (необов'язково)" maxlength="60" autocomplete="name">
   <p id="authErr"></p>
   <button class="primary" id="authBtn">Увійти</button>
+  <button type="button" class="link" id="authReg">Немає акаунта? Зареєструватися</button>
   <button type="button" class="link" id="authSwitch">Увійти за API ключем</button>
   <button type="button" class="link hidden" id="authBack"></button>
 </form>
@@ -115,7 +117,7 @@ const API = location.hostname.endsWith("chornomord.com")
   : "https://api.yan-chornomord.politechlinux.webuniverseua.com";
 const $ = id => document.getElementById(id);
 let TOKEN = localStorage.getItem("expToken") || "";
-let bindMode = false;
+let mode = "login";   // login | register | bind (прив'язати логін до старого API ключа)
 let ME = null;
 
 // ---------- окрема сторінка для кожного логіна ----------
@@ -154,40 +156,47 @@ function showAuth(err = "", keepSession = false) {
   if (!keepSession) { TOKEN = ""; ME = null; localStorage.removeItem("expToken"); }
   $("authBack").classList.toggle("hidden", !keepSession);
   const u = pageUser();
-  if (u && !bindMode) { $("aUser").value = u; setTimeout(() => $("aPass").focus(), 0); }
+  if (u && mode === "login") { $("aUser").value = u; setTimeout(() => $("aPass").focus(), 0); }
   $("app").classList.add("hidden"); $("top").classList.add("hidden"); $("who").textContent = "";
   $("auth").classList.remove("hidden"); $("authErr").textContent = err;
 }
-function setBindMode(on) {
-  bindMode = on;
-  $("aKey").classList.toggle("hidden", !on);
-  $("aKey").required = on;
-  $("aUser").placeholder = on ? "Новий логін" : "Логін";
-  $("aPass").placeholder = on ? "Новий пароль" : "Пароль";
-  $("authBtn").textContent = on ? "Зберегти і увійти" : "Увійти";
-  $("authSwitch").textContent = on ? "Увійти за логіном і паролем" : "Увійти за API ключем";
-  $("aPass").autocomplete = on ? "new-password" : "current-password";
+function setMode(m) {
+  mode = m;
+  const login = m === "login";
+  $("aKey").classList.toggle("hidden", m !== "bind"); $("aKey").required = m === "bind";
+  $("aName").classList.toggle("hidden", m !== "register");
+  $("aUser").placeholder = login ? "Логін" : "Новий логін";
+  $("aPass").placeholder = login ? "Пароль" : "Новий пароль (від 4 символів)";
+  $("aPass").autocomplete = login ? "current-password" : "new-password";
+  $("authBtn").textContent = { login: "Увійти", register: "Зареєструватися", bind: "Зберегти і увійти" }[m];
+  $("authReg").textContent = login ? "Немає акаунта? Зареєструватися" : "Вже є акаунт? Увійти";
+  $("authSwitch").classList.toggle("hidden", m === "register");
+  $("authSwitch").textContent = m === "bind" ? "Увійти за логіном і паролем" : "Увійти за API ключем";
   $("authErr").textContent = "";
 }
-$("authSwitch").onclick = () => setBindMode(!bindMode);
+$("authReg").onclick = () => setMode(mode === "login" ? "register" : "login");
+$("authSwitch").onclick = () => setMode(mode === "bind" ? "login" : "bind");
 
 $("auth").onsubmit = async ev => {
   ev.preventDefault();
   const username = $("aUser").value.trim(), password = $("aPass").value;
   $("authErr").textContent = ""; $("authBtn").disabled = true;
   try {
-    if (bindMode) {
+    if (mode === "bind") {
       await api("PUT", "/v1/auth/credentials", { username, password }, { "X-API-Key": $("aKey").value.trim() });
       localStorage.removeItem("expKey");
     }
-    const s = await api("POST", "/v1/auth/login", { username, password });
+    const s = mode === "register"
+      ? await api("POST", "/v1/auth/register", { username, password, name: $("aName").value.trim() })
+      : await api("POST", "/v1/auth/login", { username, password });
     TOKEN = s.token; localStorage.setItem("expToken", TOKEN);
-    $("aPass").value = ""; $("aKey").value = ""; setBindMode(false);
+    history.replaceState(null, "", userUrl(s.username));
+    $("aPass").value = ""; $("aKey").value = ""; $("aName").value = ""; setMode("login");
     await start(true);
   } catch (e) {
     // Одне повідомлення і для неіснуючого логіну, і для неправильного пароля
     $("authErr").textContent =
-      e.status === 401 ? (bindMode ? "Невірний ключ API" : "Невірний логін або пароль") :
+      e.status === 401 ? (mode === "bind" ? "Невірний ключ API" : "Невірний логін або пароль") :
       e.status === 429 ? `Забагато спроб. Спробуйте через ${e.data?.retry_after_s ?? 60} с` :
       e.status === 409 ? "Такий логін уже зайнятий — оберіть інший" :
       e.status === 400 ? (e.message.startsWith("username") ? "Логін не може містити пробіли" : "Пароль: щонайменше 4 символи") :
@@ -340,7 +349,7 @@ if (TOKEN) start().catch(() => {});
 else {
   showAuth();
   const oldKey = localStorage.getItem("expKey");
-  if (oldKey) { setBindMode(true); $("aKey").value = oldKey; }
+  if (oldKey) { setMode("bind"); $("aKey").value = oldKey; }
 }
 </script>
 </body>
