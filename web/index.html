@@ -37,7 +37,12 @@ tr.month td { font-weight: 600; padding-top: 14px; border-bottom: 2px solid var(
 <body>
 <header id="top" class="hidden">
   <h1>💸 Expenses — трекер витрат з курсами НБУ</h1>
-  <span class="mut" id="who"></span>
+  <span id="who"></span>
+  <button id="nameBtn" title="Ім'я, яке показує сайт">Змінити ім'я</button>
+  <form id="fName" class="row hidden" style="flex-wrap:nowrap">
+    <input id="nameIn" maxlength="60" placeholder="Ваше ім'я" required style="width:180px">
+    <button class="primary">Зберегти</button><button type="button" id="nameCancel">✕</button>
+  </form>
   <button id="logout">Вийти</button>
 </header>
 
@@ -51,6 +56,7 @@ tr.month td { font-weight: 600; padding-top: 14px; border-bottom: 2px solid var(
   <p id="authErr"></p>
   <button class="primary" id="authBtn">Увійти</button>
   <button type="button" class="link" id="authSwitch">Увійти за API ключем</button>
+  <button type="button" class="link hidden" id="authBack"></button>
 </form>
 
 <main id="app" class="hidden">
@@ -110,6 +116,23 @@ const API = location.hostname.endsWith("chornomord.com")
 const $ = id => document.getElementById(id);
 let TOKEN = localStorage.getItem("expToken") || "";
 let bindMode = false;
+let ME = null;
+
+// ---------- окрема сторінка для кожного логіна ----------
+// expenses.chornomord.com/u/<логін>  (на дзеркалі politechlinux: /expenses/?u=<логін>)
+const PRETTY = location.hostname.endsWith("chornomord.com");
+const BASE = PRETTY ? "/" : location.pathname.replace(/[^/]*$/, "");
+function pageUser() {
+  const m = location.pathname.match(/^\/u\/([^/]+)\/?$/);
+  return m ? decodeURIComponent(m[1]) : (new URLSearchParams(location.search).get("u") || "");
+}
+const userUrl = u => !u ? BASE : PRETTY ? "/u/" + encodeURIComponent(u) : BASE + "?u=" + encodeURIComponent(u);
+const sameUser = (a, b) => a.toLowerCase() === b.toLowerCase();
+function goTo(u, title) {
+  const url = userUrl(u);
+  if (location.pathname + location.search !== url) history.replaceState(null, "", url);
+  document.title = title || (u ? `${u} — Expenses` : "Expenses — трекер витрат");
+}
 
 function toast(t) { const m = $("msg"); m.textContent = t; m.style.display = "block"; setTimeout(() => m.style.display = "none", 4000); }
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -127,8 +150,11 @@ async function api(method, path, body, headers = {}) {
 }
 
 // ---------- вхід ----------
-function showAuth(err = "") {
-  TOKEN = ""; localStorage.removeItem("expToken");
+function showAuth(err = "", keepSession = false) {
+  if (!keepSession) { TOKEN = ""; ME = null; localStorage.removeItem("expToken"); }
+  $("authBack").classList.toggle("hidden", !keepSession);
+  const u = pageUser();
+  if (u && !bindMode) { $("aUser").value = u; setTimeout(() => $("aPass").focus(), 0); }
   $("app").classList.add("hidden"); $("top").classList.add("hidden"); $("who").textContent = "";
   $("auth").classList.remove("hidden"); $("authErr").textContent = err;
 }
@@ -157,7 +183,7 @@ $("auth").onsubmit = async ev => {
     const s = await api("POST", "/v1/auth/login", { username, password });
     TOKEN = s.token; localStorage.setItem("expToken", TOKEN);
     $("aPass").value = ""; $("aKey").value = ""; setBindMode(false);
-    await start();
+    await start(true);
   } catch (e) {
     // Одне повідомлення і для неіснуючого логіну, і для неправильного пароля
     $("authErr").textContent =
@@ -169,13 +195,39 @@ $("auth").onsubmit = async ev => {
   } finally { $("authBtn").disabled = false; }
 };
 $("logout").onclick = async () => { try { await api("POST", "/v1/auth/logout"); } catch {} showAuth(); };
+$("authBack").onclick = () => { goTo(ME.username); start().catch(e => toast(e.message)); };
 
-async function start() {
-  const me = await api("GET", "/v1/me");
-  $("who").textContent = `${me.name} (${me.username}) · ${me.rate_limit_per_min} запитів/хв`;
+function showWho() {
+  $("who").innerHTML = `<b>${esc(ME.name)}</b> <span class="mut">@${esc(ME.username || "—")} · ${ME.rate_limit_per_min} запитів/хв</span>`;
+  goTo(ME.username, `${ME.name} — Expenses`);
+}
+
+async function start(viaLogin = false) {
+  const me = ME = await api("GET", "/v1/me");
+  const want = pageUser();
+  // відкрито сторінку іншого логіна: показуємо вхід саме для нього, власну сесію не чіпаємо
+  if (want && me.username && !sameUser(want, me.username) && !viaLogin) {
+    $("authBack").textContent = `Повернутися на свою сторінку (@${me.username})`;
+    return showAuth(`Це сторінка @${want}. Ви увійшли як @${me.username}.`, true);
+  }
+  showWho();
   $("auth").classList.add("hidden"); $("app").classList.remove("hidden"); $("top").classList.remove("hidden");
   await Promise.all([loadCats(), loadExp(), loadStats(), loadRates(), loadConvs()]);
 }
+
+// ---------- вибір імені ----------
+function nameForm(open) {
+  $("fName").classList.toggle("hidden", !open);
+  $("nameBtn").classList.toggle("hidden", open); $("who").classList.toggle("hidden", open);
+  if (open) { $("nameIn").value = ME.name; $("nameIn").select(); }
+}
+$("nameBtn").onclick = () => nameForm(true);
+$("nameCancel").onclick = () => nameForm(false);
+$("fName").onsubmit = async ev => {
+  ev.preventDefault();
+  try { ME.name = (await api("PUT", "/v1/me", { name: $("nameIn").value })).name; showWho(); nameForm(false); }
+  catch (e) { toast(e.status === 400 ? "Ім'я: від 1 до 60 символів" : e.message); }
+};
 
 // ---------- дані ----------
 async function loadCats() {

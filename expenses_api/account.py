@@ -1,7 +1,7 @@
 """Інформація про поточний ключ і його журнал запитів."""
 from . import crypto, db
 from .categories import int_id
-from .server import router
+from .server import ApiError, router
 
 
 @router.add("GET", "/v1/me", summary="Поточний ключ: ім'я, ліміт, кількість запитів")
@@ -15,6 +15,16 @@ def me(req):
                  "username": crypto.decrypt(cred["username"], "username") if cred else None,
                  "auth_via": "session" if "session_hash" in k else "api_key",
                  "rate_limit_per_min": k["rate_limit"], "requests_total": total, "last_request": last}
+
+
+@router.add("PUT", "/v1/me", summary="Змінити ім'я, яке показує сайт {name}")
+def set_name(req):
+    name = " ".join(str(req.json().get("name", "")).split())   # без зайвих пробілів
+    if not 1 <= len(name) <= 60:
+        raise ApiError(400, "name: 1..60 characters")
+    with db.conn() as c:
+        c.execute("UPDATE api_keys SET name=? WHERE id=?", (name, req.key["id"]))
+    return 200, {"name": name}
 
 
 @router.add("GET", "/v1/logs", summary="Останні запити цього ключа ?limit=50")

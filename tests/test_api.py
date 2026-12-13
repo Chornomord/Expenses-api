@@ -179,6 +179,13 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(call("PUT", "/v1/auth/credentials", {"username": "я", "password": "1234"}, k)[0], 200)
         self.assertEqual(call("POST", "/v1/auth/login", {"username": "Я", "password": "1234"})[0], 200)
 
+    def test_change_name(self):
+        k = auth.create_key("old-name", rate_limit=1000)
+        self.assertEqual(call("PUT", "/v1/me", {"name": "  Ян   Чорноморд "}, k)[1], {"name": "Ян Чорноморд"})
+        self.assertEqual(call("GET", "/v1/me", key=k)[1]["name"], "Ян Чорноморд")
+        self.assertEqual(call("PUT", "/v1/me", {"name": "   "}, k)[0], 400)
+        self.assertEqual(call("PUT", "/v1/me", {"name": "x" * 61}, k)[0], 400)
+
     # --- шифрування в базі
     def test_data_encrypted_at_rest(self):
         k = auth.create_key("enc", rate_limit=1000)
