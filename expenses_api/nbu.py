@@ -84,6 +84,36 @@ def _result(d, rates, source, stale, requested=None):
     return out
 
 
+_hist = {}   # (code, start, end) -> (час, точки) — кеш у пам'яті на годину
+
+
+def history(code: str, start: date, end: date) -> list:
+    """Курс однієї валюти за період одним запитом до НБУ:
+    GET {NBU_HIST_URL}?start=YYYYMMDD&end=YYYYMMDD&valcode=usd&sort=exchangedate&order=asc&json
+    -> [{"date": "YYYY-MM-DD", "rate": 41.3}, ...]"""
+    key = (code, start, end)
+    now = datetime.now(timezone.utc)
+    if key in _hist and (end < date.today() or now - _hist[key][0] < timedelta(hours=1)):
+        return _hist[key][1]
+    url = (f"{config.NBU_HIST_URL}?start={start:%Y%m%d}&end={end:%Y%m%d}"
+           f"&valcode={code.lower()}&sort=exchangedate&order=asc&json")
+    req = urllib.request.Request(url, headers={"User-Agent": "ExpensesAPI/1.0 (student project)"})
+    try:
+        with urllib.request.urlopen(req, timeout=config.NBU_TIMEOUT * 2) as r:
+            data = json.load(r)
+        points = sorted({datetime.strptime(x["exchangedate"], "%d.%m.%Y").date().isoformat(): float(x["rate"])
+                         for x in data if x.get("cc", "").upper() == code}.items())
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError, KeyError, TypeError) as e:
+        if key in _hist:
+            return _hist[key][1]
+        raise ApiError(503, "NBU API is unavailable", detail=str(e))
+    if not points:
+        raise ApiError(400, f"no rates for {code}")
+    result = [{"date": d, "rate": r} for d, r in points]
+    _hist[key] = (now, result)
+    return result
+
+
 def rate(code: str, d: date) -> tuple:
     """Курс валюти в гривнях на дату -> (rate, info)."""
     info = rates_for(d)

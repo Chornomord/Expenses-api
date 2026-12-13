@@ -2,51 +2,81 @@
 <html lang="uk">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2f80ed">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Expenses">
 <title>Expenses — трекер витрат</title>
 <style>
-:root { color-scheme: light dark; --b:#8885; --mut:#888; --acc:#2f80ed; --err:#c0392b; }
+:root { color-scheme: light; --bg:#fff; --fg:#1d1d1f; --card:#fff; --soft:#f4f5f7; --b:#8884; --mut:#777; --acc:#2f80ed; --ok:#1e9e5a; --err:#c0392b; }
+:root[data-theme="dark"] { color-scheme: dark; --bg:#141518; --fg:#e8e8ea; --card:#1c1d21; --soft:#25262b; --b:#fff2; --mut:#9a9aa2; --acc:#4b93f2; --ok:#3ec37b; --err:#ef6b5b; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark; --bg:#141518; --fg:#e8e8ea; --card:#1c1d21; --soft:#25262b; --b:#fff2; --mut:#9a9aa2; --acc:#4b93f2; --ok:#3ec37b; --err:#ef6b5b; } }
 * { box-sizing: border-box; }
-body { font-family: -apple-system, system-ui, sans-serif; margin: 0; line-height: 1.45; }
-header { padding: 16px 24px; border-bottom: 1px solid var(--b); display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+body { font-family: -apple-system, system-ui, sans-serif; margin: 0; line-height: 1.45; background: var(--bg); color: var(--fg); }
+header { padding: 14px 24px 0; border-bottom: 1px solid var(--b); position: sticky; top: 0; background: var(--bg); z-index: 5; }
+.bar1 { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 header h1 { font-size: 20px; margin: 0; flex: 1; }
-main { max-width: 1000px; margin: 0 auto; padding: 20px 24px; display: grid; gap: 20px; grid-template-columns: 1fr 1fr; }
-section { border: 1px solid var(--b); border-radius: 10px; padding: 16px; }
-section.wide { grid-column: 1 / -1; }
-h2 { font-size: 16px; margin: 0 0 12px; display: flex; gap: 8px; align-items: center; }
-input, select, button { font: inherit; padding: 6px 9px; border: 1px solid var(--b); border-radius: 6px; }
+nav { display: flex; gap: 4px; overflow-x: auto; margin-top: 8px; scrollbar-width: none; }
+nav button { border: 0; background: none; padding: 8px 12px; border-bottom: 2px solid transparent; border-radius: 0; color: var(--mut); white-space: nowrap; }
+nav button.on { color: var(--fg); border-bottom-color: var(--acc); font-weight: 600; }
+main { max-width: 1000px; margin: 0 auto; padding: 20px 24px; }
+.tab { display: grid; gap: 18px; grid-template-columns: 1fr 1fr; }
+section { border: 1px solid var(--b); border-radius: 12px; padding: 16px; background: var(--card); min-width: 0; }
+section.wide, .wide { grid-column: 1 / -1; }
+h2 { font-size: 16px; margin: 0 0 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+h3 { font-size: 14px; margin: 14px 0 8px; color: var(--mut); font-weight: 600; }
+input, select, button { font: inherit; padding: 6px 9px; border: 1px solid var(--b); border-radius: 7px; background: var(--card); color: var(--fg); }
 button { cursor: pointer; } button.primary { background: var(--acc); color: #fff; border-color: var(--acc); }
 button.link { border: 0; background: none; color: var(--acc); padding: 0; }
-form.row { display: flex; gap: 8px; flex-wrap: wrap; } form.row input, form.row select { flex: 1; min-width: 90px; }
+button.danger { color: var(--err); border-color: var(--err); }
+form.row, .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; } form.row input, form.row select { flex: 1; min-width: 90px; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
-td, th { padding: 6px 4px; border-bottom: 1px solid var(--b); text-align: left; } td.num, th.num { text-align: right; }
+td, th { padding: 7px 4px; border-bottom: 1px solid var(--b); text-align: left; } td.num, th.num { text-align: right; white-space: nowrap; }
+tr.click { cursor: pointer; } tr.click:hover td { background: var(--soft); }
 .mut { color: var(--mut); font-size: 13px; }
-.dot { display: inline-block; position: relative; width: 14px; height: 14px; border-radius: 50%; margin-right: 8px; vertical-align: -2px; cursor: pointer; box-shadow: 0 0 0 1px #0003; }
-.dot input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; padding: 0; border: 0; cursor: pointer; }
-.bar { height: 8px; background: var(--acc); border-radius: 4px; min-width: 2px; }
+.inc { color: var(--ok); } .neg { color: var(--err); }
+.dot { display: inline-block; position: relative; width: 12px; height: 12px; border-radius: 50%; margin-right: 8px; vertical-align: -1px; box-shadow: 0 0 0 1px #0002; flex: none; }
+label.dot { width: 16px; height: 16px; cursor: pointer; } .dot input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; padding: 0; border: 0; cursor: pointer; }
+.track { height: 8px; background: var(--soft); border-radius: 4px; overflow: hidden; } .fill { height: 100%; background: var(--acc); border-radius: 4px; min-width: 2px; }
 tr.month td { font-weight: 600; padding-top: 14px; border-bottom: 2px solid var(--b); }
-#msg { position: fixed; bottom: 16px; right: 16px; padding: 10px 14px; border-radius: 8px; background: var(--err); color: #fff; display: none; }
+.kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; } .kpi b { display: block; font-size: 22px; font-weight: 600; white-space: nowrap; }
+.seg { display: inline-flex; border: 1px solid var(--b); border-radius: 8px; overflow: hidden; } .seg label { padding: 6px 12px; cursor: pointer; font-size: 14px; }
+.seg input { display: none; } .seg label:has(input:checked) { background: var(--acc); color: #fff; }
+.donut { width: 150px; height: 150px; border-radius: 50%; flex: none; display: grid; place-items: center; -webkit-mask: radial-gradient(circle, transparent 47px, #000 48px); mask: radial-gradient(circle, transparent 47px, #000 48px); }
+.days { display: flex; align-items: flex-end; gap: 2px; height: 120px; border-bottom: 1px solid var(--b); } .days div { flex: 1; background: var(--acc); border-radius: 3px 3px 0 0; min-height: 1px; opacity: .8; }
+.days div.today { opacity: 1; outline: 2px solid var(--fg); outline-offset: 1px; }
+.line { display: flex; justify-content: space-between; gap: 8px; } .change { font-size: 12px; white-space: nowrap; }
+#msg { position: fixed; bottom: 16px; right: 16px; padding: 10px 14px; border-radius: 8px; background: var(--err); color: #fff; display: none; z-index: 20; }
+#msg.ok { background: var(--ok); }
+#offline { background: #e6a23c; color: #000; text-align: center; padding: 6px; font-size: 14px; }
+dialog { border: 1px solid var(--b); border-radius: 12px; background: var(--card); color: var(--fg); padding: 18px; width: min(420px, 92vw); }
+dialog::backdrop { background: #0006; } dialog form { display: grid; gap: 10px; }
 /* вхід */
-#auth { max-width: 380px; margin: 60px auto; padding: 24px; border: 1px solid var(--b); border-radius: 12px; display: grid; gap: 10px; }
+#auth { max-width: 380px; margin: 60px auto; padding: 24px; border: 1px solid var(--b); border-radius: 12px; display: grid; gap: 10px; background: var(--card); }
 #auth h2 { margin: 0; } #auth input { width: 100%; }
 #authErr { color: var(--err); min-height: 1.2em; font-size: 14px; margin: 0; }
 .hidden { display: none !important; }
-@media (max-width: 720px) { main { grid-template-columns: 1fr; } }
+@media (max-width: 720px) { .tab { grid-template-columns: 1fr; } main { padding: 14px; } header { padding: 10px 14px 0; } header h1 { font-size: 17px; } .kpi b { font-size: 15px; } .kpis { gap: 8px; } }
 </style>
 </head>
 <body>
+<div id="offline" class="hidden"></div>
 <header id="top" class="hidden">
-  <h1>💸 Expenses — трекер витрат з курсами НБУ</h1>
-  <span id="who"></span>
-  <button id="nameBtn" title="Ім'я, яке показує сайт">Змінити ім'я</button>
-  <form id="fName" class="row hidden" style="flex-wrap:nowrap">
-    <input id="nameIn" maxlength="60" placeholder="Ваше ім'я" required style="width:180px">
-    <button class="primary">Зберегти</button><button type="button" id="nameCancel">✕</button>
-  </form>
-  <button id="logout">Вийти</button>
+  <div class="bar1">
+    <h1>💸 Expenses — трекер витрат з курсами НБУ</h1>
+    <span id="who"></span>
+    <button id="logout">Вийти</button>
+  </div>
+  <nav id="tabs">
+    <button data-tab="home" class="on">Огляд</button>
+    <button data-tab="ops">Операції</button>
+    <button data-tab="stats">Статистика</button>
+    <button data-tab="rates">Курси</button>
+    <button data-tab="settings">Налаштування</button>
+  </nav>
 </header>
 
-<!-- Вхід / прив'язка логіна до ключа -->
+<!-- Вхід / реєстрація / прив'язка логіна до ключа -->
 <form id="auth" class="hidden" autocomplete="on">
   <h1 style="font-size:22px;margin:0 0 4px">💸 Expenses</h1>
   <p class="mut" style="margin:0 0 10px">Трекер витрат з курсами НБУ</p>
@@ -62,53 +92,177 @@ tr.month td { font-weight: 600; padding-top: 14px; border-bottom: 2px solid var(
 </form>
 
 <main id="app" class="hidden">
-  <section class="wide">
-    <h2>Нова витрата</h2>
-    <form id="fExp" class="row">
-      <input name="amount" type="number" step="0.01" min="0.01" placeholder="Сума" required>
-      <select name="currency"><option>UAH</option><option>USD</option><option>EUR</option><option>PLN</option><option>GBP</option></select>
-      <select name="category_id" id="catSel"></select>
-      <input name="spent_on" type="date">
-      <input name="description" placeholder="Опис" maxlength="200">
-      <button class="primary">Додати</button>
-    </form>
-  </section>
-  <section class="wide">
-    <h2>Витрати <span class="mut" id="cnt"></span></h2>
-    <table><thead><tr><th>Дата</th><th>Категорія</th><th>Опис</th><th class="num">Сума</th><th class="num">У гривнях</th><th></th></tr></thead>
-    <tbody id="exp"></tbody></table>
-  </section>
-  <section>
-    <h2>Статистика
-      <select id="statMonth"><option value="">Усі місяці</option></select>
-      <select id="statCur"><option>UAH</option><option>USD</option><option>EUR</option></select></h2>
-    <div id="stats" class="mut">—</div>
-    <h2 style="margin-top:18px">По місяцях</h2>
-    <div id="months" class="mut">—</div>
-  </section>
-  <section>
-    <h2>Категорії <span class="mut">клік по кружечку — змінити колір</span></h2>
-    <form id="fCat" class="row"><input name="name" placeholder="Назва" required maxlength="50"><input name="color" type="color" value="#2f80ed"><button>Додати</button></form>
-    <table><tbody id="cats"></tbody></table>
-  </section>
-  <section>
-    <h2>Курси НБУ <span class="mut" id="rDate"></span></h2>
-    <table><tbody id="rates"></tbody></table>
-  </section>
-  <section>
-    <h2>Конвертер</h2>
-    <form id="fConv" class="row">
-      <input name="amount" type="number" step="0.01" min="0.01" value="100">
-      <select name="from"><option>USD</option><option>EUR</option><option>PLN</option><option>GBP</option><option>UAH</option></select>
-      <span>→</span>
-      <select name="to"><option>UAH</option><option>USD</option><option>EUR</option><option>PLN</option><option>GBP</option></select>
-      <button class="primary" title="Конвертувати і зберегти">=</button>
-    </form>
-    <p id="conv" style="font-size:20px;margin:12px 0 8px"></p>
-    <table><tbody id="convs"></tbody></table>
-  </section>
-  <section class="wide mut" id="ver"></section>
+  <!-- ===== Огляд ===== -->
+  <div class="tab" id="tab-home">
+    <section class="wide">
+      <h2 id="homeMonth">Цей місяць</h2>
+      <div class="kpis">
+        <div class="kpi"><span class="mut">Витрачено</span><b id="kSpent">—</b><span class="change" id="kChange"></span></div>
+        <div class="kpi"><span class="mut">Дохід</span><b class="inc" id="kIncome">—</b></div>
+        <div class="kpi"><span class="mut">Баланс</span><b id="kBalance">—</b></div>
+      </div>
+    </section>
+    <section class="wide">
+      <form id="fExp" class="row">
+        <span class="seg"><label><input type="radio" name="kind" value="expense" checked>Витрата</label><label><input type="radio" name="kind" value="income">Дохід</label></span>
+        <input name="amount" type="number" step="0.01" min="0.01" placeholder="Сума" required>
+        <select name="currency" class="curSel"></select>
+        <select name="category_id" class="catSel"></select>
+        <input name="spent_on" type="date">
+        <input name="description" placeholder="Опис" maxlength="200">
+        <button class="primary">Додати</button>
+      </form>
+    </section>
+    <section id="budgetBox">
+      <h2>Бюджети <span class="mut">на місяць</span></h2>
+      <div id="budgets"></div>
+    </section>
+    <section id="recentBox">
+      <h2>Останні операції <button class="link" data-go="ops" style="margin-left:auto;font-size:14px">Усі →</button></h2>
+      <table><tbody id="recent"></tbody></table>
+    </section>
+  </div>
+
+  <!-- ===== Операції ===== -->
+  <div class="tab hidden" id="tab-ops">
+    <section class="wide">
+      <div class="row" style="margin-bottom:10px">
+        <input id="fQ" type="search" placeholder="Пошук за описом…" style="flex:2;min-width:150px">
+        <select id="fKind"><option value="">Усі</option><option value="expense">Витрати</option><option value="income">Доходи</option></select>
+        <select id="fCat" class="catSel" data-all="Усі категорії"></select>
+        <select id="fMonth"><option value="">Увесь час</option></select>
+      </div>
+      <table><thead><tr><th>Дата</th><th>Категорія</th><th>Опис</th><th class="num">Сума</th><th class="num">У гривнях</th></tr></thead>
+      <tbody id="exp"></tbody></table>
+      <div class="row" style="margin-top:12px">
+        <span class="mut" id="cnt" style="flex:1"></span>
+        <button id="btnExport">⬇ Експорт CSV</button>
+        <label class="row" style="gap:0"><button type="button" id="btnImport">⬆ Імпорт CSV</button><input type="file" id="fileImport" accept=".csv,text/csv" class="hidden"></label>
+      </div>
+      <p class="mut" style="margin:6px 0 0">Клік по рядку — редагувати. Імпорт приймає власний експорт і виписки банків (Monobank, ПриватБанк) у CSV.</p>
+    </section>
+  </div>
+
+  <!-- ===== Статистика ===== -->
+  <div class="tab hidden" id="tab-stats">
+    <section class="wide">
+      <h2>Статистика
+        <select id="statMonth"><option value="">Увесь час</option></select>
+        <select id="statCur" class="curSel" data-only="UAH,USD,EUR"></select></h2>
+      <div class="row" style="align-items:center;gap:24px">
+        <div class="donut" id="donut"></div>
+        <div style="flex:1;min-width:220px">
+          <p style="font-size:22px;margin:0" id="sTotal">—</p>
+          <p class="mut" style="margin:0 0 10px" id="sCompare"></p>
+          <div id="stats"></div>
+        </div>
+      </div>
+    </section>
+    <section class="wide" id="dailyBox">
+      <h2>По днях <span class="mut" id="dailyTitle"></span></h2>
+      <div class="days" id="days"></div>
+      <div class="line mut" style="margin-top:4px"><span>1</span><span id="daysMax"></span><span id="daysLast"></span></div>
+    </section>
+    <section class="wide">
+      <h2>По місяцях <span class="mut">витрати / <span class="inc">дохід</span>, клік — вибрати місяць</span></h2>
+      <div id="months" class="mut">—</div>
+    </section>
+  </div>
+
+  <!-- ===== Курси ===== -->
+  <div class="tab hidden" id="tab-rates">
+    <section>
+      <h2>Курси НБУ <span class="mut" id="rDate"></span></h2>
+      <table><tbody id="rates"></tbody></table>
+    </section>
+    <section>
+      <h2>Конвертер</h2>
+      <form id="fConv" class="row">
+        <input name="amount" type="number" step="0.01" min="0.01" value="100">
+        <select name="from" class="curSel" data-first="USD"></select>
+        <span>→</span>
+        <select name="to" class="curSel"></select>
+        <button class="primary" title="Конвертувати і зберегти">=</button>
+      </form>
+      <p id="conv" style="font-size:20px;margin:12px 0 8px"></p>
+      <table><tbody id="convs"></tbody></table>
+    </section>
+    <section class="wide">
+      <h2>Динаміка курсу
+        <select id="hCur"><option>USD</option><option>EUR</option><option>PLN</option><option>GBP</option></select>
+        <select id="hDays"><option value="30">30 днів</option><option value="90">3 місяці</option><option value="365">рік</option></select>
+        <span class="mut" id="hInfo"></span></h2>
+      <svg id="hChart" viewBox="0 0 600 180" preserveAspectRatio="none" style="width:100%;height:180px;display:block"></svg>
+      <div class="line mut"><span id="hFrom"></span><span id="hTo"></span></div>
+    </section>
+  </div>
+
+  <!-- ===== Налаштування ===== -->
+  <div class="tab hidden" id="tab-settings">
+    <section>
+      <h2>Профіль</h2>
+      <form id="fName" class="row"><input id="nameIn" maxlength="60" placeholder="Ваше ім'я" required><button class="primary">Зберегти ім'я</button></form>
+      <p class="mut" style="margin:10px 0 0">Ваша сторінка: <a id="myUrl" href="#"></a></p>
+      <h3>Тема</h3>
+      <span class="seg" id="theme">
+        <label><input type="radio" name="theme" value="">Системна</label><label><input type="radio" name="theme" value="light">Світла</label><label><input type="radio" name="theme" value="dark">Темна</label>
+      </span>
+      <h3>Застосунок</h3>
+      <p class="mut" style="margin:0" id="installHint">На iPhone: Safari → «Поділитися» → «На початковий екран». На Android/ПК — кнопка встановлення в адресному рядку.</p>
+      <button id="btnInstall" class="hidden" style="margin-top:8px">📲 Встановити застосунок</button>
+    </section>
+    <section>
+      <h2>Категорії і бюджети</h2>
+      <form id="fCatNew" class="row"><input name="name" placeholder="Нова категорія" required maxlength="50"><input name="color" type="color" value="#2f80ed" style="flex:0 0 44px;padding:2px"><button>Додати</button></form>
+      <table style="margin-top:8px"><tbody id="cats"></tbody></table>
+      <p class="mut" style="margin:6px 0 0">Кружечок — колір. Ліміт у гривнях на місяць; порожньо — без ліміту.</p>
+    </section>
+    <section class="wide">
+      <h2>Регулярні платежі <span class="mut">додаються самі щомісяця</span></h2>
+      <form id="fRec" class="row">
+        <select name="kind"><option value="expense">Витрата</option><option value="income">Дохід</option></select>
+        <input name="amount" type="number" step="0.01" min="0.01" placeholder="Сума" required>
+        <select name="currency" class="curSel"></select>
+        <select name="category_id" class="catSel"></select>
+        <input name="day" type="number" min="1" max="31" placeholder="Число" required style="max-width:90px">
+        <input name="description" placeholder="Опис (Netflix, оренда…)" maxlength="200">
+        <button>Додати</button>
+      </form>
+      <table style="margin-top:8px"><tbody id="recs"></tbody></table>
+    </section>
+    <section>
+      <h2>Пароль</h2>
+      <form id="fPass" class="row">
+        <input id="pOld" type="password" placeholder="Поточний пароль" autocomplete="current-password" required>
+        <input id="pNew" type="password" placeholder="Новий (від 4 символів)" autocomplete="new-password" minlength="4" required>
+        <button>Змінити</button>
+      </form>
+    </section>
+    <section>
+      <h2>Видалення акаунта</h2>
+      <p class="mut" style="margin:0 0 8px">Видаляються всі операції, категорії та налаштування. Відновити неможливо.</p>
+      <button class="danger" id="delStart">Видалити акаунт…</button>
+      <form id="fDel" class="row hidden"><input id="delPass" type="password" placeholder="Пароль для підтвердження" required><button class="danger">Видалити назавжди</button></form>
+    </section>
+  </div>
+
+  <section class="mut" id="ver" style="margin-top:18px"></section>
 </main>
+
+<!-- редагування операції -->
+<dialog id="dlg">
+  <form id="fEdit" method="dialog">
+    <h2 style="margin:0">Операція</h2>
+    <span class="seg"><label><input type="radio" name="kind" value="expense">Витрата</label><label><input type="radio" name="kind" value="income">Дохід</label></span>
+    <div class="row"><input name="amount" type="number" step="0.01" min="0.01" required style="flex:2"><select name="currency" class="curSel" style="flex:1"></select></div>
+    <select name="category_id" class="catSel"></select>
+    <input name="spent_on" type="date" required>
+    <input name="description" placeholder="Опис" maxlength="200">
+    <p class="mut" id="editInfo" style="margin:0"></p>
+    <div class="row"><button class="danger" type="button" id="editDel">Видалити</button><span style="flex:1"></span>
+      <button type="button" id="editCancel">Скасувати</button><button class="primary" value="save">Зберегти</button></div>
+  </form>
+</dialog>
 <div id="msg"></div>
 <script>
 // API на тому ж «домені», з якого відкрито сторінку
@@ -116,9 +270,11 @@ const API = location.hostname.endsWith("chornomord.com")
   ? "https://api.expenses.chornomord.com"
   : "https://api.yan-chornomord.politechlinux.webuniverseua.com";
 const $ = id => document.getElementById(id);
+const $$ = sel => [...document.querySelectorAll(sel)];
 let TOKEN = localStorage.getItem("expToken") || "";
 let mode = "login";   // login | register | bind (прив'язати логін до старого API ключа)
-let ME = null;
+let ME = null, CATS = [], ITEMS = [], RECENT_CACHE = {};
+const CURS = ["UAH", "USD", "EUR", "PLN", "GBP"];
 
 // ---------- окрема сторінка для кожного логіна ----------
 // expenses.chornomord.com/u/<логін>  (на дзеркалі politechlinux: /expenses/?u=<логін>)
@@ -136,24 +292,65 @@ function goTo(u, title) {
   document.title = title || (u ? `${u} — Expenses` : "Expenses — трекер витрат");
 }
 
-function toast(t) { const m = $("msg"); m.textContent = t; m.style.display = "block"; setTimeout(() => m.style.display = "none", 4000); }
+// ---------- тема ----------
+function applyTheme(t) { t ? document.documentElement.dataset.theme = t : delete document.documentElement.dataset.theme; }
+const THEME = localStorage.getItem("expTheme") || "";
+applyTheme(THEME);
+document.querySelector(`#theme input[value="${THEME}"]`).checked = true;
+$("theme").onchange = ev => { localStorage.setItem("expTheme", ev.target.value); applyTheme(ev.target.value); };
+
+// ---------- утиліти ----------
+function toast(t, ok = false) { const m = $("msg"); m.textContent = t; m.className = ok ? "ok" : ""; m.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => m.style.display = "none", 4000); }
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const money = (x, c) => x == null ? "—" : Number(x).toLocaleString("uk-UA", {minimumFractionDigits: 2, maximumFractionDigits: 2}) + " " + c;
 const monthName = m => new Date(m + "-01").toLocaleDateString("uk-UA", { month: "long", year: "numeric" });
+const ym = (d = new Date()) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+const today = () => { const d = new Date(); return ym(d) + "-" + String(d.getDate()).padStart(2, "0"); };
+const signed = e => (e.kind === "income" ? "+" : "−") + money(e.amount, e.currency);
+const changeTxt = p => p == null ? "" : p === 0 ? "як минулого місяця" :
+  `<span class="${p > 0 ? "neg" : "inc"}">${p > 0 ? "▲" : "▼"} ${Math.abs(p)}%</span> до мин. місяця`;
 
 async function api(method, path, body, headers = {}) {
-  const r = await fetch(API + path, { method,
-    headers: { ...(TOKEN ? {"Authorization": "Bearer " + TOKEN} : {}), ...(body ? {"Content-Type": "application/json"} : {}), ...headers },
-    body: body ? JSON.stringify(body) : undefined });
+  let r;
+  try {
+    r = await fetch(API + path, { method,
+      headers: { ...(TOKEN ? {"Authorization": "Bearer " + TOKEN} : {}), ...(body ? {"Content-Type": "application/json"} : {}), ...headers },
+      body: body ? JSON.stringify(body) : undefined });
+  } catch { const e = new Error("Немає з'єднання з сервером"); e.offline = true; throw e; }
+  if (r.headers.get("X-From-Cache")) setOffline(true); else setOffline(false);
   const data = r.status === 204 ? null : await r.json().catch(() => null);
-  if (r.status === 401 && path !== "/v1/auth/login" && !headers["X-API-Key"]) { showAuth("Сесія завершилась — увійдіть знову"); throw new Error("401"); }
+  if (r.status === 401 && !path.startsWith("/v1/auth/") && !headers["X-API-Key"]) { showAuth("Сесія завершилась — увійдіть знову"); throw new Error("401"); }
   if (!r.ok) { const e = new Error(data?.error || r.statusText); e.status = r.status; e.data = data; throw e; }
   return data;
 }
 
+// ---------- офлайн: черга нових операцій ----------
+const queue = () => JSON.parse(localStorage.getItem("expQueue") || "[]");
+function setOffline(off) {
+  const n = queue().length;
+  $("offline").classList.toggle("hidden", !off && !n);
+  $("offline").textContent = off ? `Офлайн — показано збережені дані${n ? `, ${n} операцій чекають синхронізації` : ""}` : `Синхронізація ${n} операцій…`;
+}
+let flushing = false;
+async function flushQueue() {
+  const q = queue(); if (!q.length || !TOKEN || flushing) return;
+  flushing = true; localStorage.setItem("expQueue", "[]");   // забираємо чергу, щоб не відправити двічі
+  const left = [];
+  for (const item of q) { try { await api("POST", "/v1/expenses", item); } catch (e) { if (e.offline) left.push(item); } }
+  localStorage.setItem("expQueue", JSON.stringify([...left, ...queue()]));
+  flushing = false;
+  if (left.length < q.length) { toast(`Синхронізовано: ${q.length - left.length}`, true); refresh(); }
+  setOffline(left.length > 0 && !navigator.onLine);
+}
+addEventListener("online", flushQueue);
+addEventListener("offline", () => setOffline(true));
+
 // ---------- вхід ----------
 function showAuth(err = "", keepSession = false) {
-  if (!keepSession) { TOKEN = ""; ME = null; localStorage.removeItem("expToken"); }
+  if (!keepSession) {
+    TOKEN = ""; ME = null; localStorage.removeItem("expToken");
+    if (window.caches) caches.delete("exp-api");   // чужі дані не лишаються в кеші пристрою
+  }
   $("authBack").classList.toggle("hidden", !keepSession);
   const u = pageUser();
   if (u && mode === "login") { $("aUser").value = u; setTimeout(() => $("aPass").focus(), 0); }
@@ -207,7 +404,9 @@ $("logout").onclick = async () => { try { await api("POST", "/v1/auth/logout"); 
 $("authBack").onclick = () => { goTo(ME.username); start().catch(e => toast(e.message)); };
 
 function showWho() {
-  $("who").innerHTML = `<b>${esc(ME.name)}</b> <span class="mut">@${esc(ME.username || "—")} · ${ME.rate_limit_per_min} запитів/хв</span>`;
+  $("who").innerHTML = `<b>${esc(ME.name)}</b> <span class="mut">@${esc(ME.username || "—")}</span>`;
+  $("nameIn").value = ME.name;
+  $("myUrl").textContent = $("myUrl").href = location.origin + userUrl(ME.username);
   goTo(ME.username, `${ME.name} — Expenses`);
 }
 
@@ -221,63 +420,135 @@ async function start(viaLogin = false) {
   }
   showWho();
   $("auth").classList.add("hidden"); $("app").classList.remove("hidden"); $("top").classList.remove("hidden");
-  await Promise.all([loadCats(), loadExp(), loadStats(), loadRates(), loadConvs()]);
+  flushQueue();
+  await refresh();
+  loadRates().catch(() => {}); loadConvs().catch(() => {}); loadRecs().catch(() => {});
 }
 
-// ---------- вибір імені ----------
-function nameForm(open) {
-  $("fName").classList.toggle("hidden", !open);
-  $("nameBtn").classList.toggle("hidden", open); $("who").classList.toggle("hidden", open);
-  if (open) { $("nameIn").value = ME.name; $("nameIn").select(); }
+// ---------- вкладки ----------
+let TAB = "home";
+function showTab(t) {
+  TAB = t;
+  $$("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
+  $$(".tab").forEach(d => d.classList.toggle("hidden", d.id !== "tab-" + t));
+  if (t === "rates") loadHistory().catch(e => $("hInfo").textContent = e.message);
+  scrollTo(0, 0);
 }
-$("nameBtn").onclick = () => nameForm(true);
-$("nameCancel").onclick = () => nameForm(false);
-$("fName").onsubmit = async ev => {
-  ev.preventDefault();
-  try { ME.name = (await api("PUT", "/v1/me", { name: $("nameIn").value })).name; showWho(); nameForm(false); }
-  catch (e) { toast(e.status === 400 ? "Ім'я: від 1 до 60 символів" : e.message); }
-};
+$("tabs").onclick = ev => { const b = ev.target.closest("button[data-tab]"); if (b) showTab(b.dataset.tab); };
 
 // ---------- дані ----------
+async function refresh() {
+  await loadCats();
+  await Promise.all([loadHome(), loadExp(), loadStats()]);
+}
+
+function fillSelects() {
+  for (const s of $$(".curSel")) {
+    const only = s.dataset.only ? s.dataset.only.split(",") : CURS, v = s.value || s.dataset.first || only[0];
+    s.innerHTML = only.map(c => `<option>${c}</option>`).join(""); s.value = v;
+  }
+  for (const s of $$(".catSel")) {
+    const v = s.value;
+    s.innerHTML = `<option value="">${s.dataset.all || "Без категорії"}</option>` + CATS.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
+    s.value = CATS.some(c => String(c.id) === v) ? v : "";
+  }
+}
+
 async function loadCats() {
-  const cats = await api("GET", "/v1/categories");
-  $("catSel").innerHTML = '<option value="">Без категорії</option>' + cats.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
-  $("cats").innerHTML = cats.map(c => `<tr>
-    <td><label class="dot" style="background:${esc(c.color)}" title="Змінити колір"><input type="color" value="${esc(c.color)}" data-catcolor="${c.id}"></label>${esc(c.name)}</td>
-    <td class="num"><button data-cat="${c.id}">✕</button></td></tr>`).join("") || '<tr><td class="mut">Немає</td></tr>';
+  CATS = await api("GET", "/v1/categories");
+  fillSelects();
+  $("cats").innerHTML = CATS.map(c => `<tr>
+    <td style="width:100%"><label class="dot" style="background:${esc(c.color)}" title="Змінити колір"><input type="color" value="${esc(c.color)}" data-catcolor="${c.id}"></label>${esc(c.name)}</td>
+    <td class="num"><input type="number" min="0" step="100" placeholder="ліміт ₴" value="${c.budget ?? ""}" data-budget="${c.id}" style="width:105px"></td>
+    <td class="num"><button data-cat="${c.id}" title="Видалити">✕</button></td></tr>`).join("") || '<tr><td class="mut">Категорій ще немає</td></tr>';
+}
+
+async function loadHome() {
+  const m = ym();
+  const [s, b, last] = await Promise.all([api("GET", "/v1/stats/summary?month=" + m), api("GET", "/v1/budgets?month=" + m),
+                                          api("GET", "/v1/expenses?limit=6")]);
+  $("homeMonth").textContent = monthName(m)[0].toUpperCase() + monthName(m).slice(1);
+  $("kSpent").textContent = money(s.total, "₴"); $("kIncome").textContent = money(s.income, "₴");
+  $("kBalance").textContent = money(s.balance, "₴"); $("kBalance").className = s.balance < 0 ? "neg" : "";
+  $("kChange").innerHTML = changeTxt(s.change_pct);
+  $("budgets").innerHTML = b.items.map(x => `<div style="margin:8px 0">
+      <div class="line"><span><span class="dot" style="background:${esc(x.color)}"></span>${esc(x.category)}</span>
+      <span class="${x.percent > 100 ? "neg" : x.percent >= 80 ? "" : "mut"}">${money(x.spent, "₴")} / ${money(x.budget, "₴")}</span></div>
+      <div class="track"><div class="fill" style="width:${Math.min(x.percent, 100)}%;background:${x.percent > 100 ? "var(--err)" : esc(x.color)}"></div></div></div>`).join("")
+    || '<p class="mut" style="margin:0">Задайте ліміти категоріям у <button class="link" data-go="settings">Налаштуваннях</button> — тут з\'явиться прогрес.</p>';
+  RECENT_CACHE = Object.fromEntries(last.items.map(e => [e.id, e]));   // щоб редагувати й звідси
+  $("recent").innerHTML = last.items.map(e => rowHtml(e)).join("") || '<tr><td class="mut">Ще немає операцій — додайте першу вище</td></tr>';
+}
+
+function rowHtml(e, wide = false) {
+  return `<tr class="click" data-edit="${e.id}"><td>${e.spent_on.slice(5).split("-").reverse().join(".")}</td>
+    <td><span class="dot" style="background:${esc(e.color || "#888")}"></span>${esc(wide ? e.category || "—" : e.description || e.category || "—")}</td>
+    ${wide ? `<td>${esc(e.description)}${e.recurring_id ? ' <span class="mut" title="Регулярний платіж">↻</span>' : ""}</td>` : ""}
+    <td class="num ${e.kind === "income" ? "inc" : ""}">${signed(e)}</td>
+    ${wide ? `<td class="num mut">${money(e.amount_uah, "₴")}</td>` : ""}</tr>`;
 }
 
 async function loadExp() {
-  const d = await api("GET", "/v1/expenses?limit=500");
-  $("cnt").textContent = `(${d.total})`;
-  if (!d.items.length) { $("exp").innerHTML = '<tr><td colspan="6" class="mut">Ще немає витрат</td></tr>'; return; }
+  const p = new URLSearchParams({ limit: 500 });
+  if ($("fQ").value.trim()) p.set("q", $("fQ").value.trim());
+  if ($("fKind").value) p.set("kind", $("fKind").value);
+  if ($("fCat").value) p.set("category_id", $("fCat").value);
+  if ($("fMonth").value) { const [y, m] = $("fMonth").value.split("-").map(Number);
+    p.set("from", $("fMonth").value + "-01"); p.set("to", $("fMonth").value + "-" + new Date(y, m, 0).getDate()); }
+  const d = await api("GET", "/v1/expenses?" + p);
+  ITEMS = d.items;
+  $("cnt").textContent = `Знайдено: ${d.total}`;
+  if (!d.items.length) { $("exp").innerHTML = '<tr><td colspan="5" class="mut">Нічого не знайдено</td></tr>'; return; }
   const months = {};
   for (const e of d.items) (months[e.spent_on.slice(0, 7)] ??= []).push(e);
   $("exp").innerHTML = Object.entries(months).map(([m, items]) => {
-    const total = items.reduce((s, e) => s + (e.amount_uah || 0), 0);
-    return `<tr class="month"><td colspan="4">${monthName(m)} · ${items.length} шт.</td><td class="num">${money(total, "₴")}</td><td></td></tr>` +
-      items.map(e => `<tr><td>${e.spent_on}</td><td>${esc(e.category || "—")}</td><td>${esc(e.description)}</td>
-        <td class="num">${money(e.amount, e.currency)}</td><td class="num">${money(e.amount_uah, "₴")}</td>
-        <td class="num"><button data-exp="${e.id}">✕</button></td></tr>`).join("");
+    const out = items.filter(e => e.kind !== "income").reduce((s, e) => s + (e.amount_uah || 0), 0);
+    const inc = items.filter(e => e.kind === "income").reduce((s, e) => s + (e.amount_uah || 0), 0);
+    return `<tr class="month"><td colspan="3">${monthName(m)}</td><td class="num" colspan="2">−${money(out, "₴")}${inc ? ` <span class="inc">+${money(inc, "₴")}</span>` : ""}</td></tr>` +
+      items.map(e => rowHtml(e, true)).join("");
   }).join("");
 }
+let qTimer;
+$("fQ").oninput = () => { clearTimeout(qTimer); qTimer = setTimeout(() => loadExp().catch(e => toast(e.message)), 300); };
+$("fKind").onchange = $("fCat").onchange = $("fMonth").onchange = () => loadExp().catch(e => toast(e.message));
 
 async function loadStats() {
-  const cur = $("statCur").value, month = $("statMonth").value;
-  const [s, m] = await Promise.all([
+  const cur = $("statCur").value || "UAH", month = $("statMonth").value;
+  const dm = month || ym();
+  const [s, m, d] = await Promise.all([
     api("GET", `/v1/stats/summary?currency=${cur}` + (month ? `&month=${month}` : "")),
-    api("GET", `/v1/stats/monthly?currency=${cur}`)]);
-  // список місяців у селекторі (новіші зверху), вибір зберігається
-  $("statMonth").innerHTML = '<option value="">Усі місяці</option>' +
-    [...m.months].reverse().map(x => `<option value="${x.month}" ${x.month === month ? "selected" : ""}>${monthName(x.month)}</option>`).join("");
-  $("stats").innerHTML = `<p style="font-size:22px;margin:0 0 8px;color:inherit">${money(s.total, cur)} <span class="mut">за ${s.count} витрат</span></p>` +
-    (s.by_category.map(c => `<div style="margin:6px 0"><div style="display:flex;justify-content:space-between"><span><span class="dot" style="background:${esc(c.color)};cursor:default"></span>${esc(c.category)}</span><span>${money(c.total, cur)} · ${c.share}%</span></div>
-      <div class="bar" style="width:${c.share}%;background:${esc(c.color)}"></div></div>`).join("") || "Немає витрат за цей період");
-  const max = Math.max(1, ...m.months.map(x => x.total));
-  $("months").innerHTML = [...m.months].reverse().map(x => `<div style="margin:6px 0;cursor:pointer" data-month="${x.month}">
-      <div style="display:flex;justify-content:space-between"><span>${monthName(x.month)}</span><span>${money(x.total, cur)} · ${x.count} шт.</span></div>
-      <div class="bar" style="width:${x.total / max * 100}%;${x.month === month ? "" : "opacity:.55"}"></div></div>`).join("") || "—";
+    api("GET", `/v1/stats/monthly?currency=${cur}`),
+    api("GET", `/v1/stats/daily?currency=${cur}&month=${dm}`)]);
+  // місяці для фільтрів (новіші зверху)
+  const opts = [...new Set([ym(), ...m.months.map(x => x.month)])].sort().reverse();
+  for (const [id, all] of [["statMonth", "Увесь час"], ["fMonth", "Увесь час"]]) {
+    const v = $(id).value;
+    $(id).innerHTML = `<option value="">${all}</option>` + opts.map(x => `<option value="${x}">${monthName(x)}</option>`).join("");
+    $(id).value = v;
+  }
+  $("sTotal").innerHTML = `${money(s.total, cur)} <span class="mut">за ${s.count} витрат</span>`;
+  $("sCompare").innerHTML = month ? (s.prev_total != null ? `${changeTxt(s.change_pct) || "—"} (${money(s.prev_total, cur)})` : "") +
+    (s.income ? ` · дохід <span class="inc">${money(s.income, cur)}</span>` : "") : "Оберіть місяць, щоб порівняти з попереднім";
+  let acc = 0;
+  $("donut").style.background = s.by_category.length
+    ? `conic-gradient(${s.by_category.map(c => `${c.color} ${acc}% ${(acc += c.share)}%`).join(",")})` : "var(--soft)";
+  $("stats").innerHTML = s.by_category.map(c => `<div style="margin:7px 0">
+      <div class="line"><span><span class="dot" style="background:${esc(c.color)}"></span>${esc(c.category)}</span>
+      <span>${money(c.total, cur)} · ${c.share}% ${month && c.change_pct != null ? `<span class="change ${c.change_pct > 0 ? "neg" : "inc"}">${c.change_pct > 0 ? "▲" : "▼"}${Math.abs(c.change_pct)}%</span>` : month && c.total ? '<span class="change mut">нове</span>' : ""}</span></div>
+      <div class="track"><div class="fill" style="width:${c.share}%;background:${esc(c.color)}"></div></div></div>`).join("") || '<p class="mut">Немає витрат за цей період</p>';
+  // по днях
+  const max = Math.max(...d.days.map(x => x.total), 0);
+  $("dailyTitle").textContent = monthName(dm);
+  $("days").innerHTML = d.days.map(x => `<div style="height:${max ? x.total / max * 100 : 0}%" class="${x.date === today() ? "today" : ""}" title="${x.date}: ${money(x.total, cur)}"></div>`).join("");
+  $("daysMax").textContent = max ? "макс. " + money(max, cur) : "витрат немає"; $("daysLast").textContent = d.days.length;
+  // по місяцях
+  const mx = Math.max(1, ...m.months.map(x => Math.max(x.total, x.income)));
+  $("months").innerHTML = [...m.months].reverse().map(x => `<div style="margin:8px 0;cursor:pointer" data-month="${x.month}">
+      <div class="line"><span>${monthName(x.month)}</span><span>${money(x.total, cur)}${x.income ? ` · <span class="inc">${money(x.income, cur)}</span>` : ""}</span></div>
+      <div class="track"><div class="fill" style="width:${x.total / mx * 100}%;${x.month === month ? "" : "opacity:.55"}"></div></div>
+      ${x.income ? `<div class="track" style="margin-top:2px;height:4px"><div class="fill" style="width:${x.income / mx * 100}%;background:var(--ok)"></div></div>` : ""}</div>`).join("") || "—";
 }
+$("statCur").onchange = $("statMonth").onchange = () => loadStats().catch(e => toast(e.message));
 
 async function loadRates() {
   const r = await api("GET", "/v1/rates");
@@ -287,65 +558,184 @@ async function loadRates() {
 }
 
 async function loadConvs() {
-  const list = await api("GET", "/v1/conversions?limit=20");
+  const list = await api("GET", "/v1/conversions?limit=10");
   $("convs").innerHTML = list.map(c => `<tr><td>${money(c.amount, c.from)} → ${money(c.result, c.to)}</td>
     <td class="mut">курс ${c.rate_date}</td><td class="num"><button data-conv="${c.id}">✕</button></td></tr>`).join("")
     || '<tr><td class="mut">Збережених конвертацій немає</td></tr>';
 }
 
+async function loadHistory() {
+  const h = await api("GET", `/v1/rates/history?currency=${$("hCur").value}&days=${$("hDays").value}`);
+  const pts = h.points, lo = h.min, hi = h.max, span = hi - lo || 1, W = 600, H = 180, P = 8;
+  const xy = pts.map((p, i) => [P + i / Math.max(1, pts.length - 1) * (W - 2 * P), H - P - (p.rate - lo) / span * (H - 2 * P)]);
+  const line = xy.map(p => p.map(v => v.toFixed(1)).join(",")).join(" ");
+  const col = h.change >= 0 ? "var(--err)" : "var(--ok)";
+  $("hChart").innerHTML = `<polygon points="${P},${H - P} ${line} ${W - P},${H - P}" fill="${col}" opacity=".12"/>
+    <polyline points="${line}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke"/>`;
+  $("hInfo").innerHTML = `${pts.at(-1).rate.toFixed(4)} ₴ · <span style="color:${col}">${h.change >= 0 ? "▲" : "▼"} ${Math.abs(h.change_pct)}%</span> · мін ${lo.toFixed(2)} / макс ${hi.toFixed(2)}`;
+  $("hFrom").textContent = pts[0].date; $("hTo").textContent = pts.at(-1).date;
+}
+$("hCur").onchange = $("hDays").onchange = () => loadHistory().catch(e => $("hInfo").textContent = e.message);
+
+async function loadRecs() {
+  const list = await api("GET", "/v1/recurring");
+  $("recs").innerHTML = list.map(r => `<tr><td>щомісяця ${r.day}-го</td>
+    <td><span class="dot" style="background:${esc(r.color || "#888")}"></span>${esc(r.description || r.category || "—")}</td>
+    <td class="num ${r.kind === "income" ? "inc" : ""}">${signed(r)}</td><td class="mut num">наступний ${r.next_on.split("-").reverse().join(".")}</td>
+    <td class="num"><button data-rec="${r.id}">✕</button></td></tr>`).join("") || '<tr><td class="mut">Немає регулярних платежів</td></tr>';
+}
+
 // ---------- дії ----------
-$("statCur").onchange = $("statMonth").onchange = () => loadStats().catch(e => toast(e.message));
+const formData = f => Object.fromEntries(new FormData(f));
+function opBody(f) {
+  const body = { kind: f.kind, amount: Number(f.amount), currency: f.currency, description: f.description,
+                 category_id: f.category_id ? Number(f.category_id) : null };
+  if (f.spent_on) body.spent_on = f.spent_on;
+  return body;
+}
 $("fExp").onsubmit = async ev => {
   ev.preventDefault();
-  const f = Object.fromEntries(new FormData(ev.target));
-  const body = { amount: Number(f.amount), currency: f.currency, description: f.description };
-  if (f.category_id) body.category_id = Number(f.category_id);
-  if (f.spent_on) body.spent_on = f.spent_on;
-  try { await api("POST", "/v1/expenses", body); ev.target.amount.value = ""; ev.target.description.value = ""; await Promise.all([loadExp(), loadStats()]); }
-  catch (e) { toast(e.message); }
+  const body = opBody(formData(ev.target));
+  try { await api("POST", "/v1/expenses", body); toast(body.kind === "income" ? "Дохід додано" : "Витрату додано", true); }
+  catch (e) {
+    if (!e.offline) return toast(e.message);
+    body.spent_on ??= today();
+    localStorage.setItem("expQueue", JSON.stringify([...queue(), body])); setOffline(true);
+    toast("Немає мережі — збережено, синхронізується пізніше", true);
+  }
+  ev.target.amount.value = ""; ev.target.description.value = "";
+  refresh().catch(() => {});
 };
-$("fCat").onsubmit = async ev => {
+$("fCatNew").onsubmit = async ev => {
   ev.preventDefault();
-  const f = Object.fromEntries(new FormData(ev.target));
   try {
-    await api("POST", "/v1/categories", f); ev.target.name.value = ""; await loadCats();
+    await api("POST", "/v1/categories", formData(ev.target)); ev.target.name.value = "";
     ev.target.color.value = "#" + Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, "0");
-  } catch (e) { toast(e.message); }
+    await loadCats();
+  } catch (e) { toast(e.status === 409 ? "Така категорія вже є" : e.message); }
 };
 $("fConv").onsubmit = async ev => {
   ev.preventDefault();
-  const f = Object.fromEntries(new FormData(ev.target));
+  const f = formData(ev.target);
   try {
     const c = await api("POST", "/v1/conversions", { amount: Number(f.amount), from: f.from, to: f.to });
     $("conv").textContent = `${money(c.amount, c.from)} = ${money(c.result, c.to)}`;
     await loadConvs();
   } catch (e) { toast(e.message); }
 };
-// зміна кольору категорії: клік по кружечку відкриває системну палітру
+$("fRec").onsubmit = async ev => {
+  ev.preventDefault();
+  const f = formData(ev.target);
+  try {
+    await api("POST", "/v1/recurring", { ...opBody(f), day: Number(f.day) });
+    ev.target.reset(); fillSelects(); await loadRecs(); refresh().catch(() => {});
+    toast("Регулярний платіж додано", true);
+  } catch (e) { toast(e.message); }
+};
+$("fName").onsubmit = async ev => {
+  ev.preventDefault();
+  try { ME.name = (await api("PUT", "/v1/me", { name: $("nameIn").value })).name; showWho(); toast("Ім'я збережено", true); }
+  catch (e) { toast(e.status === 400 ? "Ім'я: від 1 до 60 символів" : e.message); }
+};
+$("fPass").onsubmit = async ev => {
+  ev.preventDefault();
+  try { await api("PUT", "/v1/auth/password", { old_password: $("pOld").value, new_password: $("pNew").value });
+        ev.target.reset(); toast("Пароль змінено. Інші пристрої вийшли з акаунта", true); }
+  catch (e) { toast(e.status === 403 ? "Поточний пароль невірний" : e.status === 400 ? "Новий пароль: щонайменше 4 символи" : e.message); }
+};
+$("delStart").onclick = () => { $("fDel").classList.remove("hidden"); $("delStart").classList.add("hidden"); $("delPass").focus(); };
+$("fDel").onsubmit = async ev => {
+  ev.preventDefault();
+  try { await api("DELETE", "/v1/me", { password: $("delPass").value }); localStorage.removeItem("expQueue");
+        goTo(""); showAuth("Акаунт видалено"); }
+  catch (e) { toast(e.status === 403 ? "Невірний пароль" : e.message); }
+};
+
+// експорт / імпорт CSV
+$("btnExport").onclick = async () => {
+  try {
+    const r = await fetch(API + "/v1/export.csv", { headers: { Authorization: "Bearer " + TOKEN } });
+    if (!r.ok) throw new Error(r.statusText);
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(await r.blob()),
+      download: `expenses-${ME.username}-${today()}.csv` });
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  } catch (e) { toast("Не вдалося експортувати: " + e.message); }
+};
+$("btnImport").onclick = () => $("fileImport").click();
+$("fileImport").onchange = async ev => {
+  const file = ev.target.files[0]; ev.target.value = ""; if (!file) return;
+  if (file.size > 2e6) return toast("Файл завеликий (до 2 МБ)");
+  let text = await file.text();
+  if (text.includes("�")) text = new TextDecoder("windows-1251").decode(await file.arrayBuffer());  // старі виписки
+  try {
+    const r = await api("POST", "/v1/import", { csv: text });
+    toast(`Імпортовано: ${r.imported}` + (r.skipped_duplicates ? `, дублікатів пропущено: ${r.skipped_duplicates}` : "") +
+          (r.errors_total ? `, з помилками: ${r.errors_total} (рядок ${r.errors[0].line}: ${r.errors[0].error})` : ""), !r.errors_total);
+    refresh();
+  } catch (e) { toast("Імпорт: " + e.message); }
+};
+
+// редагування операції
+function openEdit(id) {
+  const e = ITEMS.find(x => x.id === id) || RECENT_CACHE[id]; if (!e) return;
+  const f = $("fEdit"); f.dataset.id = id;
+  f.kind.value = e.kind; f.amount.value = e.amount; f.currency.value = e.currency;
+  f.category_id.value = e.category_id ?? ""; f.spent_on.value = e.spent_on; f.description.value = e.description;
+  $("editInfo").textContent = e.amount_uah != null && e.currency !== "UAH" ? `${money(e.amount_uah, "₴")} за курсом ${e.rate} на ${e.spent_on}` : "";
+  $("dlg").showModal();
+}
+$("editCancel").onclick = () => $("dlg").close();
+$("fEdit").onsubmit = async ev => {
+  ev.preventDefault();
+  try { await api("PUT", "/v1/expenses/" + ev.target.dataset.id, opBody(formData(ev.target))); $("dlg").close(); refresh(); }
+  catch (e) { toast(e.message); }
+};
+$("editDel").onclick = async () => {
+  try { await api("DELETE", "/v1/expenses/" + $("fEdit").dataset.id); $("dlg").close(); refresh(); }
+  catch (e) { toast(e.message); }
+};
+
+// зміна кольору / ліміту категорії
 document.body.addEventListener("input", ev => {
   if (ev.target.dataset.catcolor) ev.target.parentElement.style.background = ev.target.value;
 });
 document.body.addEventListener("change", async ev => {
-  const id = ev.target.dataset.catcolor; if (!id) return;
-  try { await api("PUT", "/v1/categories/" + id, { color: ev.target.value }); await loadStats(); }
-  catch (e) { toast(e.message); await loadCats(); }
+  const t = ev.target;
+  try {
+    if (t.dataset.catcolor) { await api("PUT", "/v1/categories/" + t.dataset.catcolor, { color: t.value }); refresh(); }
+    else if (t.dataset.budget) { await api("PUT", "/v1/categories/" + t.dataset.budget, { budget: t.value ? Number(t.value) : null });
+                                 toast(t.value ? "Ліміт збережено" : "Ліміт прибрано", true); loadHome(); }
+  } catch (e) { toast(e.message); loadCats(); }
 });
 document.body.addEventListener("click", async ev => {
+  const go = ev.target.closest("[data-go]"); if (go) return showTab(go.dataset.go);
   const m = ev.target.closest("[data-month]");
   if (m) { $("statMonth").value = m.dataset.month === $("statMonth").value ? "" : m.dataset.month; return loadStats().catch(e => toast(e.message)); }
-  const b = ev.target.closest("button[data-exp],button[data-cat],button[data-conv]"); if (!b) return;
+  const row = ev.target.closest("tr[data-edit]");
+  if (row) return openEdit(Number(row.dataset.edit));
+  const b = ev.target.closest("button[data-cat],button[data-conv],button[data-rec]"); if (!b) return;
   try {
-    if (b.dataset.exp) { await api("DELETE", "/v1/expenses/" + b.dataset.exp); await Promise.all([loadExp(), loadStats()]); }
-    else if (b.dataset.conv) { await api("DELETE", "/v1/conversions/" + b.dataset.conv); await loadConvs(); }
-    else { await api("DELETE", "/v1/categories/" + b.dataset.cat); await Promise.all([loadCats(), loadExp(), loadStats()]); }
+    if (b.dataset.conv) { await api("DELETE", "/v1/conversions/" + b.dataset.conv); await loadConvs(); }
+    else if (b.dataset.rec) { await api("DELETE", "/v1/recurring/" + b.dataset.rec); await loadRecs(); }
+    else { await api("DELETE", "/v1/categories/" + b.dataset.cat); await refresh(); }
   } catch (e) { toast(e.message); }
 });
-
 fetch(API + "/version").then(r => r.json()).then(v => $("ver").textContent =
   `Expenses API ${v.version} · commit ${v.git.short} · Чорноморд Ян, КІСК-11`).catch(() => {});
 
+// ---------- PWA: встановлення і робота без мережі ----------
+for (const [rel, href] of [["manifest", "manifest.json"], ["apple-touch-icon", "icon-180.png"], ["icon", "icon-192.png"]])
+  document.head.append(Object.assign(document.createElement("link"), { rel, href: BASE + href }));
+if ("serviceWorker" in navigator) navigator.serviceWorker.register(BASE + "sw.js", { scope: BASE }).catch(() => {});
+let installEvt = null;
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; $("btnInstall").classList.remove("hidden"); });
+$("btnInstall").onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $("btnInstall").classList.add("hidden"); };
+if (matchMedia("(display-mode: standalone)").matches) $("installHint").textContent = "Застосунок уже встановлено ✓";
+
 // старт: є сесія — відкриваємо застосунок; є ключ зі старої версії — пропонуємо прив'язати
-if (TOKEN) start().catch(() => {});
+$("fExp").spent_on.value = today();
+fillSelects();
+if (TOKEN) start().catch(e => { if (e.offline) toast(e.message); });
 else {
   showAuth();
   const oldKey = localStorage.getItem("expKey");

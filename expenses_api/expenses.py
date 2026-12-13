@@ -1,4 +1,4 @@
-"""CRUD витрат."""
+"""CRUD операцій: витрати (kind=expense) і доходи (kind=income)."""
 import re
 from datetime import date
 
@@ -7,8 +7,9 @@ from .categories import int_id, owner
 from .server import ApiError, router
 
 CURRENCY = re.compile(r"^[A-Z]{3}$")
-FIELDS = "e.id, e.amount, e.currency, e.category_id, c.name AS category, e.description, " \
-         "e.spent_on, e.amount_uah, e.rate, e.created_at"
+KINDS = ("expense", "income")
+FIELDS = "e.id, e.kind, e.amount, e.currency, e.category_id, c.name AS category, c.color, e.description, " \
+         "e.spent_on, e.amount_uah, e.rate, e.recurring_id, e.created_at"
 
 
 def parse_date(s, field):
@@ -18,8 +19,13 @@ def parse_date(s, field):
         raise ApiError(400, f"{field}: expected YYYY-MM-DD")
 
 
-def validate(body, uid, partial=False):
+def validate(body, uid, partial=False, allow_future=False):
     out = {}
+    if "kind" in body or not partial:
+        kind = str(body.get("kind", "expense"))
+        if kind not in KINDS:
+            raise ApiError(400, "kind: expense or income")
+        out["kind"] = kind
     if "amount" in body or not partial:
         try:
             amount = round(float(body.get("amount")), 2)
@@ -45,7 +51,7 @@ def validate(body, uid, partial=False):
         out["description"] = crypto.encrypt(text, "description") if text else ""
     if "spent_on" in body or not partial:
         out["spent_on"] = parse_date(body.get("spent_on", date.today().isoformat()), "spent_on")
-        if out["spent_on"] > date.today().isoformat():
+        if out["spent_on"] > date.today().isoformat() and not allow_future:
             raise ApiError(400, "spent_on: date in the future")
     return out
 
@@ -85,6 +91,13 @@ def fill_missing_uah(uid):
                           (data["rate"], data["amount_uah"], r["id"]))
 
 
+def prepare(uid):
+    """Перед читанням: дописати регулярні платежі, що настали, і дорахувати гривні."""
+    from . import recurring
+    recurring.apply(uid)
+    fill_missing_uah(uid)
+
+
 def plain(r):
     """Розшифрувати опис і назву категорії в рядку результату."""
     d = db.row(r)
@@ -104,9 +117,14 @@ def fetch(eid, uid):
 
 
 @router.add("GET", "/v1/expenses",
-            summary="Список витрат; фільтри ?from=&to=&category_id=&currency=&limit=&offset=")
+            summary="Список операцій; фільтри ?kind=&q=&from=&to=&category_id=&currency=&limit=&offset=")
 def list_expenses(req):
+    prepare(owner(req))
     q, args = ["e.owner=?"], [owner(req)]
+    if "kind" in req.query:
+        if req.query["kind"] not in KINDS:
+            raise ApiError(400, "kind: expense or income")
+        q.append("e.kind = ?"); args.append(req.query["kind"])
     if "from" in req.query:
         q.append("e.spent_on >= ?"); args.append(parse_date(req.query["from"], "from"))
     if "to" in req.query:
@@ -119,10 +137,16 @@ def list_expenses(req):
     offset = int_id(req.query.get("offset", "0"))
     where = " AND ".join(q)
     c = db.conn()
+    sql = (f"SELECT {FIELDS} FROM expenses e LEFT JOIN categories c ON c.id=e.category_id "
+           f"WHERE {where} ORDER BY e.spent_on DESC, e.id DESC")
+    text = req.query.get("q", "").strip().casefold()
+    if text:
+        # опис і назва категорії зашифровані — шукаємо вже після розшифрування
+        items = [d for d in map(plain, c.execute(sql, args).fetchall())
+                 if text in d["description"].casefold() or text in (d["category"] or "").casefold()]
+        return 200, {"total": len(items), "limit": limit, "offset": offset, "items": items[offset:offset + limit]}
     total = c.execute(f"SELECT COUNT(*) FROM expenses e WHERE {where}", args).fetchone()[0]
-    rs = c.execute(f"SELECT {FIELDS} FROM expenses e LEFT JOIN categories c ON c.id=e.category_id "
-                   f"WHERE {where} ORDER BY e.spent_on DESC, e.id DESC LIMIT ? OFFSET ?",
-                   (*args, limit, offset)).fetchall()
+    rs = c.execute(sql + " LIMIT ? OFFSET ?", (*args, limit, offset)).fetchall()
     return 200, {"total": total, "limit": limit, "offset": offset, "items": [plain(r) for r in rs]}
 
 
@@ -132,7 +156,7 @@ def get_expense(req):
 
 
 @router.add("POST", "/v1/expenses",
-            summary="Додати витрату {amount, currency?, category_id?, description?, spent_on?}")
+            summary="Додати операцію {amount, kind?, currency?, category_id?, description?, spent_on?}")
 def create_expense(req):
     data = with_uah(validate(req.json(), owner(req)), owner(req))
     cols = ", ".join(["owner", *data])

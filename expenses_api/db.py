@@ -56,7 +56,8 @@ CREATE TABLE IF NOT EXISTS categories (
     owner   INTEGER NOT NULL,
     name    TEXT NOT NULL,                  -- зашифровано
     name_idx TEXT,                          -- сліпий індекс (owner, назва) для унікальності
-    color   TEXT NOT NULL DEFAULT '#888888'
+    color   TEXT NOT NULL DEFAULT '#888888',
+    budget  REAL                            -- місячний ліміт у гривнях (NULL = без ліміту)
 );
 
 CREATE TABLE IF NOT EXISTS expenses (
@@ -69,6 +70,20 @@ CREATE TABLE IF NOT EXISTS expenses (
     spent_on     TEXT NOT NULL,              -- YYYY-MM-DD
     amount_uah   REAL,                       -- за курсом НБУ на spent_on
     rate         REAL,
+    kind         TEXT NOT NULL DEFAULT 'expense',  -- expense | income
+    recurring_id INTEGER,                    -- створено регулярним платежем
+    created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+);
+CREATE TABLE IF NOT EXISTS recurring (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner        INTEGER NOT NULL,
+    kind         TEXT NOT NULL DEFAULT 'expense',
+    amount       REAL NOT NULL CHECK (amount > 0),
+    currency     TEXT NOT NULL,
+    category_id  INTEGER REFERENCES categories(id) ON DELETE SET NULL,
+    description  TEXT NOT NULL DEFAULT '',   -- зашифровано
+    day          INTEGER NOT NULL,           -- число місяця 1..31 (у коротких місяцях — останній день)
+    next_on      TEXT NOT NULL,              -- дата наступного запису
     created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
 CREATE TABLE IF NOT EXISTS conversions (
@@ -112,6 +127,12 @@ def migrate(c):
         c.execute("ALTER TABLE credentials ADD COLUMN username_idx TEXT")
     if "name_idx" not in _columns(c, "categories"):
         c.execute("ALTER TABLE categories ADD COLUMN name_idx TEXT")
+    if "budget" not in _columns(c, "categories"):
+        c.execute("ALTER TABLE categories ADD COLUMN budget REAL")
+    if "kind" not in _columns(c, "expenses"):
+        c.execute("ALTER TABLE expenses ADD COLUMN kind TEXT NOT NULL DEFAULT 'expense'")
+    if "recurring_id" not in _columns(c, "expenses"):
+        c.execute("ALTER TABLE expenses ADD COLUMN recurring_id INTEGER")
     for r in c.execute("SELECT key_id, username FROM credentials WHERE username NOT LIKE 'enc:%'").fetchall():
         changed += 1
         c.execute("UPDATE credentials SET username=?, username_idx=? WHERE key_id=?",

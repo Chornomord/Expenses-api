@@ -9,18 +9,19 @@ import threading
 import time
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 from http.server import HTTPServer, ThreadingHTTPServer
 
 TMP = tempfile.mkdtemp()
 os.environ.update(EXP_DB=os.path.join(TMP, "t.db"), EXP_LOG=os.path.join(TMP, "t.log"),
-                  EXP_NBU_URL="http://127.0.0.1:18099/x", EXP_NBU_TIMEOUT="1",
+                  EXP_NBU_URL="http://127.0.0.1:18099/x", EXP_NBU_HIST_URL="http://127.0.0.1:18099/h", EXP_NBU_TIMEOUT="1",
                   EXP_PBKDF2_ITER="1000", EXP_LOGIN_LIMIT="1000", EXP_REGISTER_LIMIT="1000",
                   EXP_KEY_FILE=os.path.join(TMP, "secret.key"))
 
 from expenses_api import auth, db  # noqa: E402
 from expenses_api import server  # noqa: E402
-from expenses_api import account, auth_api, categories, conversions, docs, expenses, rates_api, stats  # noqa: E402,F401
+from expenses_api import account, auth_api, categories, conversions, docs, expenses, rates_api, recurring, stats, transfer  # noqa: E402,F401
 from tests import mock_nbu  # noqa: E402
 
 BASE = "http://127.0.0.1:18001"
@@ -199,6 +200,94 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(call("GET", "/v1/me", key=k)[1]["name"], "Ян Чорноморд")
         self.assertEqual(call("PUT", "/v1/me", {"name": "   "}, k)[0], 400)
         self.assertEqual(call("PUT", "/v1/me", {"name": "x" * 61}, k)[0], 400)
+
+    # --- 1.6.0: бюджети, доходи, пошук, регулярні, статистика, курси, CSV, акаунт
+    def user(self, name):
+        s, b, _ = call("POST", "/v1/auth/register", {"username": name, "password": "1234"})
+        self.assertEqual(s, 201)
+        return b["token"]
+
+    def test_income_balance_and_search(self):
+        t = self.user("inc-user")
+        m = time.strftime("%Y-%m")
+        call("POST", "/v1/expenses", {"amount": 1000, "kind": "income", "description": "Зарплата"}, token=t)
+        call("POST", "/v1/expenses", {"amount": 300, "description": "Продукти АТБ"}, token=t)
+        self.assertEqual(call("POST", "/v1/expenses", {"amount": 1, "kind": "gift"}, token=t)[0], 400)
+        s = call("GET", f"/v1/stats/summary?month={m}", token=t)[1]
+        self.assertEqual((s["total"], s["income"], s["balance"]), (300.0, 1000.0, 700.0))
+        self.assertEqual(call("GET", "/v1/expenses?kind=income", token=t)[1]["total"], 1)
+        found = call("GET", "/v1/expenses?q=" + urllib.parse.quote("атб"), token=t)[1]
+        self.assertEqual((found["total"], found["items"][0]["description"]), (1, "Продукти АТБ"))
+
+    def test_budgets_and_compare(self):
+        t = self.user("budget-user")
+        cat = call("POST", "/v1/categories", {"name": "Їжа", "budget": 500}, token=t)[1]
+        self.assertEqual(cat["budget"], 500.0)
+        call("POST", "/v1/expenses", {"amount": 400, "category_id": cat["id"], "spent_on": "2026-11-05"}, token=t)
+        call("POST", "/v1/expenses", {"amount": 200, "category_id": cat["id"], "spent_on": "2026-10-05"}, token=t)
+        b = call("GET", "/v1/budgets?month=2026-11", token=t)[1]["items"][0]
+        self.assertEqual((b["spent"], b["budget"], b["percent"]), (400.0, 500.0, 80))
+        s = call("GET", "/v1/stats/summary?month=2026-11", token=t)[1]
+        self.assertEqual((s["prev_total"], s["change_pct"], s["by_category"][0]["change_pct"]), (200.0, 100, 100))
+        d = call("GET", "/v1/stats/daily?month=2026-11", token=t)[1]["days"]
+        self.assertEqual((len(d), d[4]["total"]), (30, 400.0))
+        self.assertEqual(call("PUT", f"/v1/categories/{cat['id']}", {"budget": None}, token=t)[1]["budget"], None)
+        self.assertEqual(call("PUT", f"/v1/categories/{cat['id']}", {"budget": -5}, token=t)[0], 400)
+
+    def test_recurring(self):
+        from datetime import date, timedelta
+        t = self.user("rec-user")
+        self.assertEqual(call("POST", "/v1/recurring", {"amount": 99, "day": 40}, token=t)[0], 400)
+        s, r, _ = call("POST", "/v1/recurring", {"amount": 99, "day": 1, "description": "Netflix"}, token=t)
+        self.assertEqual(s, 201)
+        # імітуємо, що дата настала два місяці тому: мають з'явитися 3 записи
+        start = (date.today().replace(day=1) - timedelta(days=40)).replace(day=1)
+        with db.conn() as c:
+            c.execute("UPDATE recurring SET next_on=? WHERE id=?", (start.isoformat(), r["id"]))
+        items = call("GET", "/v1/expenses", token=t)[1]["items"]
+        self.assertEqual(len(items), 3)
+        self.assertTrue(all(i["description"] == "Netflix" and i["recurring_id"] == r["id"] for i in items))
+        self.assertEqual(len(call("GET", "/v1/expenses", token=t)[1]["items"]), 3)   # не дублюються
+        self.assertGreater(call("GET", "/v1/recurring", token=t)[1][0]["next_on"], date.today().isoformat())
+        self.assertEqual(call("DELETE", f"/v1/recurring/{r['id']}", token=t)[0], 204)
+
+    def test_rate_history(self):
+        s, h, _ = call("GET", "/v1/rates/history?currency=USD&days=10", key=self.key)
+        self.assertEqual((s, len(h["points"]), h["min"]), (200, 10, 41.25))
+        self.assertEqual(call("GET", "/v1/rates/history?currency=UAH", key=self.key)[0], 400)
+
+    def test_export_import_csv(self):
+        t = self.user("csv-user")
+        cat = call("POST", "/v1/categories", {"name": "Кава"}, token=t)[1]
+        call("POST", "/v1/expenses", {"amount": 55.5, "category_id": cat["id"], "description": "Лате", "spent_on": "2026-11-01"}, token=t)
+        req = urllib.request.Request(BASE + "/v1/export.csv", headers={"Authorization": "Bearer " + t})
+        with urllib.request.urlopen(req) as r:
+            text = r.read().decode()
+            self.assertIn("text/csv", r.headers["Content-Type"])
+        self.assertIn("2026-11-01;Витрата;55,50;UAH;Кава;Лате", text)
+        # повторний імпорт власного експорту — лише дублікати
+        res = call("POST", "/v1/import", {"csv": text}, token=t)[1]
+        self.assertEqual((res["imported"], res["skipped_duplicates"]), (0, 1))
+        mono = ('"Дата i час операції","Деталі операції","MCC","Сума в валюті картки (UAH)","Сума в валюті операції","Валюта"\n'
+                '"03.11.2026 10:15:00","Сільпо","5411","-250.40","-250.40","UAH"\n'
+                '"04.11.2026 09:00:00","Зарплата","4829","15000.00","15000.00","UAH"\n'
+                '"05.11.2026 09:00:00","Зламаний","4829","abc","abc","UAH"\n')
+        res = call("POST", "/v1/import", {"csv": mono}, token=t)[1]
+        self.assertEqual((res["imported"], res["errors_total"]), (2, 1))
+        inc = call("GET", "/v1/expenses?kind=income", token=t)[1]["items"]
+        self.assertEqual((inc[0]["amount"], inc[0]["description"]), (15000.0, "Зарплата"))
+
+    def test_password_change_and_delete_account(self):
+        t = self.user("acc-user")
+        self.assertEqual(call("PUT", "/v1/auth/password", {"old_password": "bad", "new_password": "5678"}, token=t)[0], 403)
+        self.assertEqual(call("PUT", "/v1/auth/password", {"old_password": "1234", "new_password": "5678"}, token=t)[0], 204)
+        self.assertEqual(call("GET", "/v1/me", token=t)[0], 200)   # поточна сесія лишається
+        self.assertEqual(call("POST", "/v1/auth/login", {"username": "acc-user", "password": "5678"})[0], 200)
+        self.assertEqual(call("DELETE", "/v1/me", {"password": "1234"}, token=t)[0], 403)
+        self.assertEqual(call("DELETE", "/v1/me", {"password": "5678"}, token=t)[0], 204)
+        self.assertEqual(call("GET", "/v1/me", token=t)[0], 401)
+        self.assertEqual(call("POST", "/v1/auth/login", {"username": "acc-user", "password": "5678"})[0], 401)
+        self.assertEqual(call("POST", "/v1/auth/register", {"username": "acc-user", "password": "1234"})[0], 201)
 
     # --- шифрування в базі
     def test_data_encrypted_at_rest(self):

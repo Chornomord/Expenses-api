@@ -1,5 +1,5 @@
 """Ендпоінти курсів валют (зовнішнє джерело — НБУ)."""
-from datetime import date
+from datetime import date, timedelta
 
 from . import nbu
 from .expenses import parse_date
@@ -13,6 +13,24 @@ def query_date(req):
 @router.add("GET", "/v1/rates", summary="Усі курси НБУ на дату ?date=YYYY-MM-DD (за замовчуванням сьогодні)")
 def all_rates(req):
     return 200, nbu.rates_for(query_date(req))
+
+
+@router.add("GET", "/v1/rates/history", summary="Курс валюти за період ?currency=USD&days=30 (до 366)")
+def rate_history(req):
+    code = req.query.get("currency", "USD").upper()
+    if code == "UAH" or not code.isalpha() or len(code) != 3:
+        raise ApiError(400, "currency: foreign ISO code like USD")
+    try:
+        days = int(req.query.get("days", "30"))
+    except ValueError:
+        raise ApiError(400, "days: integer")
+    days = max(7, min(days, 366))
+    end = date.today()
+    points = nbu.history(code, end - timedelta(days=days - 1), end)
+    first, last = points[0]["rate"], points[-1]["rate"]
+    return 200, {"currency": code, "days": days, "points": points,
+                 "min": min(p["rate"] for p in points), "max": max(p["rate"] for p in points),
+                 "change": round(last - first, 4), "change_pct": round((last - first) / first * 100, 2)}
 
 
 @router.add("GET", "/v1/rates/{code}", summary="Курс однієї валюти до гривні ?date=")

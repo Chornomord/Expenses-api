@@ -59,8 +59,8 @@ def register(req):
     key = auth.PREFIX + secrets.token_urlsafe(24)
     try:
         with db.conn() as c:   # одна транзакція: або ключ і логін разом, або нічого
-            key_id = c.execute("INSERT INTO api_keys (name, key_hash, prefix, rate_limit) VALUES (?, ?, ?, 60)",
-                               (name, auth.hash_key(key), key[:10])).lastrowid
+            key_id = c.execute("INSERT INTO api_keys (name, key_hash, prefix, rate_limit) VALUES (?, ?, ?, ?)",
+                               (name, auth.hash_key(key), key[:10], config.ACCOUNT_RATE_LIMIT)).lastrowid
             c.execute("INSERT INTO credentials (key_id, username, username_idx, pw_hash) VALUES (?, ?, ?, ?)",
                       (key_id, crypto.encrypt(username, "username"), crypto.blind_index(username),
                        auth.hash_password(password)))
@@ -105,3 +105,41 @@ def set_credentials(req):
     except sqlite3.IntegrityError:
         raise ApiError(409, "username is already taken")
     return 200, {"username": username}
+
+
+def _check_password(req, password):
+    row = db.conn().execute("SELECT pw_hash FROM credentials WHERE key_id=?", (req.key_id,)).fetchone()
+    if row is None:
+        raise ApiError(400, "no password is set for this account")
+    if not auth.verify_password(str(password or ""), row["pw_hash"]):
+        raise ApiError(403, "wrong password")
+
+
+@router.add("PUT", "/v1/auth/password", summary="Змінити пароль {old_password, new_password}")
+def change_password(req):
+    body = req.json()
+    _check_password(req, body.get("old_password"))
+    new = str(body.get("new_password", ""))
+    if not 4 <= len(new) <= 128:
+        raise ApiError(400, "password: 4..128 characters")
+    keep = req.key.get("session_hash", "")
+    with db.conn() as c:
+        c.execute("UPDATE credentials SET pw_hash=?, updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now') "
+                  "WHERE key_id=?", (auth.hash_password(new), req.key_id))
+        # інші пристрої виходять, поточна сесія лишається
+        c.execute("DELETE FROM sessions WHERE key_id=? AND token_hash<>?", (req.key_id, keep))
+    return 204, None
+
+
+@router.add("DELETE", "/v1/me", summary="Видалити акаунт і всі його дані {password}")
+def delete_account(req):
+    _check_password(req, req.json().get("password"))
+    uid = req.key_id
+    with db.conn() as c:
+        for table in ("expenses", "recurring", "conversions", "categories"):
+            c.execute(f"DELETE FROM {table} WHERE owner=?", (uid,))
+        c.execute("DELETE FROM sessions WHERE key_id=?", (uid,))
+        c.execute("DELETE FROM credentials WHERE key_id=?", (uid,))
+        c.execute("DELETE FROM request_log WHERE key_id=?", (uid,))
+        c.execute("DELETE FROM api_keys WHERE id=?", (uid,))
+    return 204, None

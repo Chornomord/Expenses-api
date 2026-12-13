@@ -34,7 +34,7 @@ class Request:
     def json(self):
         if self._body is None:
             n = int(self.headers.get("Content-Length") or 0)
-            if n > 64_000:
+            if n > (config.IMPORT_MAX_BYTES if self.path == "/v1/import" else 64_000):
                 raise ApiError(413, "body too large")
             raw = self.h.rfile.read(n) if n else b""
             try:
@@ -74,15 +74,18 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Content-Type, X-API-Key, Authorization")
             self.send_header("Access-Control-Max-Age", "600")
+            self.send_header("Access-Control-Expose-Headers", "Content-Disposition")
 
     def respond(self, status, body=None, headers=None):
         self._status = status
-        data = b"" if body is None else json.dumps(body, ensure_ascii=False, indent=2).encode()
+        raw = isinstance(body, (bytes, str))     # файл (наприклад, CSV) віддаємо як є
+        data = b"" if body is None else body.encode() if isinstance(body, str) else body if raw else \
+            json.dumps(body, ensure_ascii=False, indent=2).encode()
         self.send_response(status)
         self.cors_headers()
         for k, v in (headers or {}).items():
             self.send_header(k, str(v))
-        if body is not None:
+        if body is not None and not raw:
             self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
@@ -141,7 +144,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def run():
-    from . import db, categories, expenses, rates_api, stats, account, docs, auth_api, conversions  # noqa: F401  (реєструє маршрути)
+    from . import db, categories, expenses, rates_api, stats, account, docs, auth_api, conversions, recurring, transfer  # noqa: F401  (реєструє маршрути)
     db.init()
     from .auth import dummy_hash
     dummy_hash()  # обчислити заздалегідь, щоб перший вхід не відрізнявся за часом
