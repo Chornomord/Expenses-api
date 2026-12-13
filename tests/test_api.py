@@ -194,6 +194,15 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(call("GET", "/v1/expenses", token=b["token"])[1]["total"], 0)
         self.assertEqual(call("POST", "/v1/auth/login", {"username": "reg1", "password": "1111"})[0], 200)
 
+    def test_forbidden_usernames(self):
+        for bad in ("z", "Z", "zov", "ZOV", "v", "Zzz", "z_v", "СВО", "Z!"):
+            s, b, _ = call("POST", "/v1/auth/register", {"username": bad, "password": "1234"})
+            self.assertEqual((s, b["error"]), (400, "username is not allowed"), bad)
+        k = auth.create_key("forbid")
+        self.assertEqual(call("PUT", "/v1/auth/credentials", {"username": "Z", "password": "1234"}, k)[0], 400)
+        for ok in ("zoya", "vova", "zakhar", "Ян"):
+            self.assertEqual(call("POST", "/v1/auth/register", {"username": ok, "password": "1234"})[0], 201, ok)
+
     def test_change_name(self):
         k = auth.create_key("old-name", rate_limit=1000)
         self.assertEqual(call("PUT", "/v1/me", {"name": "  Ян   Чорноморд "}, k)[1], {"name": "Ян Чорноморд"})

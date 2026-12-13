@@ -403,7 +403,8 @@ $("auth").onsubmit = async ev => {
       e.status === 401 ? (mode === "bind" ? "Невірний ключ API" : "Невірний логін або пароль") :
       e.status === 429 ? `Забагато спроб. Спробуйте через ${e.data?.retry_after_s ?? 60} с` :
       e.status === 409 ? "Такий логін уже зайнятий — оберіть інший" :
-      e.status === 400 ? (e.message.startsWith("username") ? "Логін не може містити пробіли" : "Пароль: щонайменше 4 символи") :
+      e.status === 400 ? (e.message === "username is not allowed" ? "Цей логін заборонено" :
+                          e.message.startsWith("username") ? "Логін не може містити пробіли" : "Пароль: щонайменше 4 символи") :
       "Помилка: " + e.message;
   } finally { $("authBtn").disabled = false; }
 };

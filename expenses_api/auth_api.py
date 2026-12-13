@@ -17,6 +17,15 @@ from . import auth, config, crypto, db, ratelimit
 from .server import ApiError, router
 
 USERNAME = re.compile(r"^\S{1,64}$")   # будь-які символи без пробілів, від 1
+# Заборонені логіни: символіка російської агресії (Z, V, ZOV, СВО…), також у латиниці/кирилиці й з повторами
+FORBIDDEN = re.compile(r"^(?:[zv]+|zov+|zv+o?|vz+|svo|сво|зов|zоv|z+o+v+)$")
+
+
+def forbidden_username(username):
+    # прибираємо все, крім літер, і уніфікуємо схожі кириличні літери з латинськими
+    s = "".join(ch for ch in username.casefold() if ch.isalpha())
+    latin = s.translate(str.maketrans("зовсзв", "zovszv"))   # кирилиця -> латиниця (ЗОВ -> zov)
+    return bool(s) and bool(FORBIDDEN.match(s) or FORBIDDEN.match(latin))
 LOGIN_FAILED = "invalid username or password"
 
 
@@ -73,6 +82,8 @@ def register(req):
 def check_credentials(username, password):
     if not USERNAME.match(username):
         raise ApiError(400, "username: 1..64 characters without spaces")
+    if forbidden_username(username):
+        raise ApiError(400, "username is not allowed")
     if not 4 <= len(password) <= 128:
         raise ApiError(400, "password: 4..128 characters")
 
