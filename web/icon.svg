@@ -19,9 +19,9 @@
       <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
   </defs>
-  <rect width="1024" height="1024" fill="url(#bg)"/>
-  <rect width="1024" height="1024" fill="url(#glow)"/>
-  <g filter="url(#sh)">
+  
+  
+  <g filter="url(#sh)" transform="translate(512 512) scale(1.12) translate(-512 -512)">
     <!-- хребет літери E -->
     <rect x="232" y="212" width="132" height="600" rx="14" fill="url(#spine)"/>
     <rect x="252" y="228" width="40" height="560" rx="8" fill="#fff" opacity=".7"/>
@@ -33,7 +33,7 @@
     <rect x="330" y="451" width="270" height="56" rx="8" fill="url(#shine)"/>
     <rect x="330" y="676" width="360" height="56" rx="8" fill="url(#shine)"/>
     <!-- хребет поверх стовпчиків, щоб читалось як E -->
-    <rect x="232" y="212" width="132" height="600" rx="14" fill="url(#spine)"/>
+    <rect x="232" y="212" width="132" height="600" rx="14" fill="url(#spine)" stroke="#c9d3e3" stroke-width="6"/>
     <rect x="256" y="232" width="38" height="552" rx="8" fill="#fff" opacity=".85"/>
   </g>
 </svg>

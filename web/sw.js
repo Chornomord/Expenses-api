@@ -2,7 +2,7 @@
 //  - сторінка й іконки: спершу мережа, без неї — збережена копія;
 //  - GET-запити до API: спершу мережа, без неї — останні збережені дані
 //    (з позначкою X-From-Cache). Кеш даних очищається при виході з акаунта.
-const SHELL = "exp-shell-v5", DATA = "exp-api";
+const SHELL = "exp-shell-v6", DATA = "exp-api";
 const BASE = new URL(self.registration.scope).pathname;
 const FILES = ["", "index.html", "manifest.json", "icon.svg", "icon-192.png", "icon-512.png", "icon-maskable-512.png",
                "apple-touch-icon.png", "favicon-32.png"].map(f => BASE + f);
