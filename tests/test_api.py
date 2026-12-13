@@ -251,6 +251,11 @@ class ApiTest(unittest.TestCase):
         self.assertGreater(call("GET", "/v1/recurring", token=t)[1][0]["next_on"], date.today().isoformat())
         self.assertEqual(call("DELETE", f"/v1/recurring/{r['id']}", token=t)[0], 204)
 
+    def test_public_rates_now(self):
+        s, b, _ = call("GET", "/rates/now")
+        self.assertEqual((s, b["rates"]["USD"], b["refresh_minutes"]), (200, 41.25, 60))
+        self.assertRegex(b["fetched_at"], r"^\d{4}-\d\d-\d\dT")
+
     def test_rate_history(self):
         s, h, _ = call("GET", "/v1/rates/history?currency=USD&days=10", key=self.key)
         self.assertEqual((s, len(h["points"]), h["min"]), (200, 10, 41.25))
