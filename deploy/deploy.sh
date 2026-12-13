@@ -58,7 +58,7 @@ step "4. Nginx"
 sudo cp "$DIR/deploy/nginx-api.conf" /etc/nginx/sites-available/$API.conf
 sudo ln -sf /etc/nginx/sites-available/$API.conf /etc/nginx/sites-enabled/
 # власний домен — лише якщо для нього вже отримано сертифікат (deploy/setup-chornomord.sh)
-if [ -d /etc/letsencrypt/live/expenses.chornomord.com ]; then
+if sudo test -d /etc/letsencrypt/live/expenses.chornomord.com; then  # live/ читає лише root
   sudo cp "$DIR/deploy/nginx-chornomord.conf" /etc/nginx/sites-available/expenses.chornomord.com.conf
   sudo ln -sf /etc/nginx/sites-available/expenses.chornomord.com.conf /etc/nginx/sites-enabled/
 fi
