@@ -255,6 +255,7 @@ class ApiTest(unittest.TestCase):
         s, b, _ = call("GET", "/rates/now")
         self.assertEqual((s, b["rates"]["USD"], b["refresh_minutes"]), (200, 41.25, 60))
         self.assertRegex(b["fetched_at"], r"^\d{4}-\d\d-\d\dT")
+        self.assertEqual(len(b["previous"]), 2)
 
     def test_rate_history(self):
         s, h, _ = call("GET", "/v1/rates/history?currency=USD&days=10", key=self.key)

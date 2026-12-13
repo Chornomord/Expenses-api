@@ -19,10 +19,19 @@ def all_rates(req):
             summary="Публічно: курси USD/EUR/PLN/GBP на сьогодні і коли їх востаннє взято з НБУ")
 def rates_now(req):
     from . import db
+    codes = ("USD", "EUR", "PLN", "GBP")
     info = nbu.rates_for(date.today())      # раз на годину оновлюється з НБУ
     fetched = db.conn().execute("SELECT MAX(fetched_at) FROM rates WHERE rate_date=?", (info["date"],)).fetchone()[0]
+    # НБУ встановлює один офіційний курс на день, тож для порівняння — вчора і позавчора
+    days = []
+    for back in (1, 2):
+        try:
+            d = nbu.rates_for(date.fromisoformat(info["date"]) - timedelta(days=back))
+            days.append({"date": d["date"], "rates": {c: d["rates"][c]["rate"] for c in codes if c in d["rates"]}})
+        except ApiError:
+            pass
     return 200, {"date": info["date"], "stale": info["stale"], "fetched_at": fetched, "refresh_minutes": 60,
-                 "rates": {c: info["rates"][c]["rate"] for c in ("USD", "EUR", "PLN", "GBP") if c in info["rates"]}}
+                 "rates": {c: info["rates"][c]["rate"] for c in codes if c in info["rates"]}, "previous": days}
 
 
 @router.add("GET", "/v1/rates/history", summary="Курс валюти за період ?currency=USD&days=30 (до 366)")

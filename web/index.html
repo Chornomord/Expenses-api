@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0057b7">
+<meta name="theme-color" content="#2f6fe8">
 <!-- іконка для «Улюблених» Safari, вкладки й початкового екрана (шляхи для chornomord.com; для дзеркала /expenses/ їх додає скрипт нижче) -->
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/icon.svg">
@@ -56,9 +56,7 @@ tr.month td { font-weight: 600; padding-top: 14px; border-bottom: 2px solid var(
 dialog { border: 1px solid var(--b); border-radius: 12px; background: var(--card); color: var(--fg); padding: 18px; width: min(420px, 92vw); }
 dialog::backdrop { background: #0006; } dialog form { display: grid; gap: 10px; }
 /* вхід */
-#ratesBar { padding: 10px 16px; border: 1px solid var(--b); border-radius: 12px; background: var(--card);
-  display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: center; align-items: baseline; font-size: 15px; }
-#ratesBar b { font-weight: 600; } #ratesBar .mut { width: 100%; text-align: center; }
+#ratesBar td, #ratesBar th { padding: 5px 4px; } #ratesBar th { font-weight: 500; color: var(--mut); font-size: 13px; }
 #auth { max-width: 380px; margin: 60px auto; padding: 24px; border: 1px solid var(--b); border-radius: 12px; display: grid; gap: 10px; background: var(--card); }
 #auth h2 { margin: 0; } #auth input { width: 100%; }
 #authErr { color: var(--err); min-height: 1.2em; font-size: 14px; margin: 0; }
@@ -102,7 +100,7 @@ dialog::backdrop { background: #0006; } dialog form { display: grid; gap: 10px; 
   <!-- ===== Огляд ===== -->
   <div class="tab" id="tab-home">
     <!-- поточні курси НБУ і коли їх востаннє оновлено -->
-    <div id="ratesBar" class="wide hidden"></div>
+    <section id="ratesBar" class="wide hidden"></section>
     <section class="wide">
       <h2 id="homeMonth">Цей місяць</h2>
       <div class="kpis">
@@ -739,8 +737,15 @@ const ago = iso => { const m = Math.max(0, Math.round((Date.now() - new Date(iso
   return m < 1 ? "щойно" : m < 60 ? `${m} хв тому` : `${Math.floor(m / 60)} год ${m % 60} хв тому`; };
 function drawRatesBar() {
   if (!RN) return;
-  $("ratesBar").innerHTML = Object.entries(RN.rates).map(([c, r]) => `<span>${c} <b>${r.toFixed(2)}</b> ₴</span>`).join("") +
-    `<span class="mut">Курс НБУ на ${RN.date.split("-").reverse().join(".")} · оновлено ${ago(RN.fetched_at)}${RN.stale ? " (НБУ недоступний, показано збережений)" : ""} · перевірка щогодини</span>`;
+  const dm = d => d.slice(5).split("-").reverse().join(".");
+  const prev = RN.previous || [], names = ["Вчора", "Позавчора"];
+  $("ratesBar").innerHTML = `<h2>Курси НБУ <span class="mut">оновлено ${ago(RN.fetched_at)}${RN.stale ? " · НБУ недоступний, показано збережений" : ""}</span></h2>
+    <table><thead><tr><th>Валюта</th><th class="num">Сьогодні, ${dm(RN.date)}</th>${prev.map((p, i) => `<th class="num">${names[i]}, ${dm(p.date)}</th>`).join("")}</tr></thead>
+    <tbody>${Object.entries(RN.rates).map(([c, r]) => {
+      const y = prev[0]?.rates[c], diff = y ? r - y : 0;
+      return `<tr><td><b>${c}</b></td><td class="num"><b>${r.toFixed(4)} ₴</b>${diff ? ` <span class="change ${diff > 0 ? "neg" : "inc"}">${diff > 0 ? "▲" : "▼"}${Math.abs(diff).toFixed(4)}</span>` : ""}</td>` +
+        prev.map(p => `<td class="num mut">${p.rates[c] ? p.rates[c].toFixed(4) : "—"}</td>`).join("") + "</tr>";
+    }).join("")}</tbody></table>`;
 }
 async function loadRatesNow() {
   try { RN = await (await fetch(API + "/rates/now")).json(); $("ratesBar").classList.toggle("hidden", !RN.rates); drawRatesBar(); }
