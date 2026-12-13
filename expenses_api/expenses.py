@@ -1,6 +1,6 @@
 """CRUD операцій: витрати (kind=expense) і доходи (kind=income)."""
 import re
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 from . import crypto, db, nbu
 from .categories import int_id, owner
@@ -10,6 +10,14 @@ CURRENCY = re.compile(r"^[A-Z]{3}$")
 KINDS = ("expense", "income")
 FIELDS = "e.id, e.kind, e.amount, e.currency, e.category_id, c.name AS category, c.color, e.description, " \
          "e.spent_on, e.amount_uah, e.rate, e.recurring_id, e.created_at"
+
+
+def latest_date():
+    """Найпізніша дата, яка вже настала хоч десь на Землі (UTC+14).
+
+    Користувач вказує дату за своїм місцевим часом: у Києві вже 14-те, а на
+    сервері (UTC) ще 13-те — така дата не «майбутня»."""
+    return (datetime.now(timezone.utc) + timedelta(hours=14)).date()
 
 
 def parse_date(s, field):
@@ -51,7 +59,7 @@ def validate(body, uid, partial=False, allow_future=False):
         out["description"] = crypto.encrypt(text, "description") if text else ""
     if "spent_on" in body or not partial:
         out["spent_on"] = parse_date(body.get("spent_on", date.today().isoformat()), "spent_on")
-        if out["spent_on"] > date.today().isoformat() and not allow_future:
+        if out["spent_on"] > latest_date().isoformat() and not allow_future:
             raise ApiError(400, "spent_on: date in the future")
     return out
 
@@ -71,7 +79,9 @@ def with_uah(data, uid, eid=None):
         data["rate"], data["amount_uah"] = 1.0, merged["amount"]
         return data
     try:
-        r, info = nbu.rate(merged["currency"], date.fromisoformat(merged["spent_on"]))
+        # курс НБУ — на дату операції, але не пізніше «сьогодні» сервера (завтрашнього курсу ще може не бути)
+        d = min(date.fromisoformat(merged["spent_on"]), date.today())
+        r, info = nbu.rate(merged["currency"], d)
         data["rate"], data["amount_uah"] = r, round(merged["amount"] * r, 2)
     except ApiError as e:
         if e.status == 400:      # невідома валюта — помилка клієнта

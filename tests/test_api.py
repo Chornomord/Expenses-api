@@ -203,6 +203,16 @@ class ApiTest(unittest.TestCase):
         for ok in ("zoya", "vova", "zakhar", "Ян"):
             self.assertEqual(call("POST", "/v1/auth/register", {"username": ok, "password": "1234"})[0], 201, ok)
 
+    def test_users_local_date_ahead_of_server(self):
+        from datetime import date, timedelta
+        t = self.user("tz-user")
+        # найпізніша дата, що вже настала десь на Землі (напр. у Києві вже 14-те, а на сервері в UTC ще 13-те)
+        tomorrow = expenses.latest_date().isoformat()
+        s, e, _ = call("POST", "/v1/expenses", {"amount": 10, "currency": "USD", "spent_on": tomorrow}, token=t)
+        self.assertEqual((s, e["spent_on"], e["amount_uah"]), (201, tomorrow, 412.5))
+        far = (expenses.latest_date() + timedelta(days=1)).isoformat()
+        self.assertEqual(call("POST", "/v1/expenses", {"amount": 10, "spent_on": far}, token=t)[0], 400)
+
     def test_change_name(self):
         k = auth.create_key("old-name", rate_limit=1000)
         self.assertEqual(call("PUT", "/v1/me", {"name": "  Ян   Чорноморд "}, k)[1], {"name": "Ян Чорноморд"})

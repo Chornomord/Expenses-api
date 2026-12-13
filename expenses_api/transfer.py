@@ -22,7 +22,7 @@ from datetime import date, datetime
 
 from . import crypto, db
 from .categories import owner
-from .expenses import FIELDS, plain, prepare, with_uah
+from .expenses import FIELDS, latest_date, plain, prepare, with_uah
 from .server import ApiError, router
 
 HEAD = ["Дата", "Тип", "Сума", "Валюта", "Категорія", "Опис", "Сума в гривнях"]
@@ -121,7 +121,7 @@ def import_csv(req):
             cur = "UAH" if in_card_uah or i_cur is None else (get(row, i_cur).upper() or "UAH")
             if len(cur) != 3 or not cur.isalpha():
                 raise ValueError(f"валюта «{cur}» не розпізнана")
-            if d > date.today():
+            if d > latest_date():
                 raise ValueError("дата в майбутньому")
             desc = get(row, i_desc)[:200]
             if (d.isoformat(), amount, cur, kind, desc) in existing:
