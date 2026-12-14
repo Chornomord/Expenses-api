@@ -622,6 +622,16 @@ async function loadRecs() {
   $("recTotal").innerHTML = list.length && !out.concat(inc).includes(null)
     ? `Разом щомісяця ≈ <b>${money(out.reduce((a, b) => a + b, 0), "₴")}</b> витрат` + (inc.length ? `, <span class="inc">${money(inc.reduce((a, b) => a + b, 0), "₴")}</span> доходу` : "") + " (за сьогоднішнім курсом НБУ)"
     : "";
+  // кілька категорій — показуємо ще й суму по кожній
+  const byCat = {};
+  for (const r of list.filter(r => r.kind !== "income")) {
+    const k = r.category || "Без категорії", v = uah(r);
+    if (v == null) continue;
+    (byCat[k] ??= { color: r.color || "#888", sum: 0 }).sum += v;
+  }
+  const cats = Object.entries(byCat).sort((a, b) => b[1].sum - a[1].sum);
+  if (cats.length > 1) $("recTotal").innerHTML += `<span class="row" style="gap:6px 14px;margin-top:6px">${cats.map(([k, c]) =>
+    `<span style="white-space:nowrap"><span class="dot" style="background:${esc(c.color)}"></span>${esc(k)}: <b>${money(c.sum, "₴")}</b></span>`).join("")}</span>`;
 }
 
 // ---------- дії ----------
