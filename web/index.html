@@ -61,14 +61,32 @@ dialog::backdrop { background: #0006; } dialog form { display: grid; gap: 10px; 
 #auth h2 { margin: 0; } #auth input { width: 100%; }
 #authErr { color: var(--err); min-height: 1.2em; font-size: 14px; margin: 0; }
 .hidden { display: none !important; }
-@media (max-width: 720px) { .tab { grid-template-columns: 1fr; } main { padding: 14px; } header { padding: 10px 14px 0; } header h1 { font-size: 17px; } .kpi b { font-size: 15px; } .kpis { gap: 8px; } }
+/* сума + кнопка валюти поруч */
+.money { display: flex; flex: 1.3; min-width: 150px; }
+.money input { border-radius: 7px 0 0 7px; flex: 1; min-width: 0; }
+form.row .money select { flex: 0 0 auto; min-width: 0; border-radius: 0 7px 7px 0; border-left: 0; background: var(--soft); font-weight: 600; }
+/* регулярні платежі: список, що не вилазить за край на телефоні */
+.rec { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--b); }
+.rec .day { width: 42px; height: 42px; border-radius: 10px; background: var(--soft); display: grid; place-content: center; text-align: center; font-weight: 600; line-height: 1.05; }
+.rec .day small { font-size: 10px; font-weight: 400; color: var(--mut); }
+.rec .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rec .amt { white-space: nowrap; text-align: right; }
+.rec button { padding: 4px 9px; }
+section { overflow-wrap: anywhere; }
+#fPass input { min-width: 170px; }
+@media (max-width: 720px) {
+  .tab { grid-template-columns: 1fr; } main { padding: 14px; } header { padding: 10px 14px 0; }
+  header h1 { font-size: 18px; } header h1 .sub { display: none; }
+  .kpi b { font-size: 15px; } .kpis { gap: 8px; }
+  #tab-ops th:nth-child(5), #tab-ops td:nth-child(5) { display: none; }   /* «У гривнях» — у вікні редагування */
+}
 </style>
 </head>
 <body>
 <div id="offline" class="hidden"></div>
 <header id="top" class="hidden">
   <div class="bar1">
-    <h1>💸 Expenses — трекер витрат з курсами НБУ</h1>
+    <h1>💸 Expenses<span class="sub"> — трекер витрат з курсами НБУ</span></h1>
     <span id="who"></span>
     <button id="logout">Вийти</button>
   </div>
@@ -227,15 +245,18 @@ dialog::backdrop { background: #0006; } dialog form { display: grid; gap: 10px; 
     <section class="wide">
       <h2>Регулярні платежі <span class="mut">додаються самі щомісяця</span></h2>
       <form id="fRec" class="row">
+        <input name="description" placeholder="Назва (Netflix, оренда…)" maxlength="200" required style="flex:2;min-width:180px">
+        <span class="money">
+          <input name="amount" type="number" step="0.01" min="0.01" placeholder="Сума" required inputmode="decimal">
+          <select name="currency" class="curSel" data-only="UAH,USD,EUR" title="Валюта"></select>
+        </span>
+        <input name="day" type="number" min="1" max="31" placeholder="Число" title="Число місяця (1–31)" required inputmode="numeric" style="max-width:110px">
         <select name="kind"><option value="expense">Витрата</option><option value="income">Дохід</option></select>
-        <input name="amount" type="number" step="0.01" min="0.01" placeholder="Сума" required>
-        <select name="currency" class="curSel"></select>
         <select name="category_id" class="catSel"></select>
-        <input name="day" type="number" min="1" max="31" placeholder="Число" required style="max-width:90px">
-        <input name="description" placeholder="Опис (Netflix, оренда…)" maxlength="200">
-        <button>Додати</button>
+        <button class="primary">Додати</button>
       </form>
-      <table style="margin-top:8px"><tbody id="recs"></tbody></table>
+      <p class="mut" id="recTotal" style="margin:10px 0 0"></p>
+      <div id="recs" style="margin-top:4px"></div>
     </section>
     <section>
       <h2>Пароль</h2>
@@ -588,10 +609,19 @@ $("hCur").onchange = $("hDays").onchange = () => loadHistory().catch(e => $("hIn
 
 async function loadRecs() {
   const list = await api("GET", "/v1/recurring");
-  $("recs").innerHTML = list.map(r => `<tr><td>щомісяця ${r.day}-го</td>
-    <td><span class="dot" style="background:${esc(r.color || "#888")}"></span>${esc(r.description || r.category || "—")}</td>
-    <td class="num ${r.kind === "income" ? "inc" : ""}">${signed(r)}</td><td class="mut num">наступний ${r.next_on.split("-").reverse().join(".")}</td>
-    <td class="num"><button data-rec="${r.id}">✕</button></td></tr>`).join("") || '<tr><td class="mut">Немає регулярних платежів</td></tr>';
+  list.sort((a, b) => a.next_on.localeCompare(b.next_on));   // найближчі зверху
+  $("recs").innerHTML = list.map(r => `<div class="rec">
+      <div class="day">${r.day}<small>числа</small></div>
+      <div style="min-width:0"><div class="name"><span class="dot" style="background:${esc(r.color || "#888")}"></span>${esc(r.description || r.category || "—")}</div>
+        <div class="mut">наступний ${r.next_on.slice(5).split("-").reverse().join(".")}${r.category && r.description ? " · " + esc(r.category) : ""}</div></div>
+      <div class="amt ${r.kind === "income" ? "inc" : ""}">${signed(r)}</div>
+      <button data-rec="${r.id}" title="Видалити">✕</button></div>`).join("") || '<p class="mut">Немає регулярних платежів</p>';
+  // скільки це разом на місяць у гривнях (за сьогоднішнім курсом НБУ)
+  const uah = r => r.currency === "UAH" ? r.amount : RN?.rates[r.currency] ? r.amount * RN.rates[r.currency] : null;
+  const out = list.filter(r => r.kind !== "income").map(uah), inc = list.filter(r => r.kind === "income").map(uah);
+  $("recTotal").innerHTML = list.length && !out.concat(inc).includes(null)
+    ? `Разом щомісяця ≈ <b>${money(out.reduce((a, b) => a + b, 0), "₴")}</b> витрат` + (inc.length ? `, <span class="inc">${money(inc.reduce((a, b) => a + b, 0), "₴")}</span> доходу` : "") + " (за сьогоднішнім курсом НБУ)"
+    : "";
 }
 
 // ---------- дії ----------
@@ -749,7 +779,7 @@ function drawRatesBar() {
     }).join("")}</tbody></table>`;
 }
 async function loadRatesNow() {
-  try { RN = await (await fetch(API + "/rates/now")).json(); $("ratesBar").classList.toggle("hidden", !RN.rates); drawRatesBar(); }
+  try { RN = await (await fetch(API + "/rates/now")).json(); $("ratesBar").classList.toggle("hidden", !RN.rates); drawRatesBar(); if (ME) loadRecs().catch(() => {}); }
   catch {}
 }
 setInterval(drawRatesBar, 30000); setInterval(loadRatesNow, 10 * 60000);
