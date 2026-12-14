@@ -76,11 +76,26 @@ form.row .money select { flex: 0 0 auto; min-width: 0; border-radius: 0 7px 7px 
 .rec button { padding: 4px 9px; }
 section { overflow-wrap: anywhere; }
 #fPass input { min-width: 170px; }
+#tab-ops .row select, #tab-ops .row input { flex: 1; min-width: 130px; }
 @media (max-width: 720px) {
   .tab { grid-template-columns: 1fr; } main { padding: 14px; } header { padding: 10px 14px 0; }
   header h1 { font-size: 18px; } header h1 .sub { display: none; }
   .kpi b { font-size: 15px; } .kpis { gap: 8px; }
-  #tab-ops th:nth-child(5), #tab-ops td:nth-child(5) { display: none; }   /* «У гривнях» — у вікні редагування */
+  /* операції на телефоні: картка «опис / дата · категорія | сума» замість вузької таблиці */
+  #tab-ops thead { display: none; }
+  #exp tr[data-edit] { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "desc desc amt" "date cat amt";
+    column-gap: 10px; row-gap: 2px; padding: 9px 2px; border-bottom: 1px solid var(--b); }
+  #exp tr[data-edit] td { border: 0; padding: 0; }
+  #exp tr[data-edit] td:nth-child(1) { grid-area: date; color: var(--mut); font-size: 13px; }
+  #exp tr[data-edit] td:nth-child(2) { grid-area: cat; color: var(--mut); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #exp tr[data-edit] td:nth-child(2) .dot { width: 9px; height: 9px; margin-right: 5px; }
+  #exp tr[data-edit] td:nth-child(3) { grid-area: desc; font-weight: 500; overflow-wrap: normal; }
+  #exp tr[data-edit] td:nth-child(3):empty::before { content: "—"; color: var(--mut); }
+  #exp tr[data-edit] td:nth-child(4) { grid-area: amt; align-self: center; white-space: nowrap; font-weight: 500; }
+  #exp tr[data-edit] td:nth-child(5) { display: none; }   /* «У гривнях» — у вікні редагування */
+  #exp tr.month { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; padding: 14px 2px 6px; border-bottom: 2px solid var(--b); }
+  #exp tr.month td { border: 0; padding: 0; }
+  #cnt { flex-basis: 100% !important; }
 }
 </style>
 </head>
