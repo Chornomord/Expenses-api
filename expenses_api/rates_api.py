@@ -22,14 +22,18 @@ def rates_now(req):
     codes = ("USD", "EUR", "PLN", "GBP")
     info = nbu.rates_for(date.today())      # раз на годину оновлюється з НБУ
     fetched = db.conn().execute("SELECT MAX(fetched_at) FROM rates WHERE rate_date=?", (info["date"],)).fetchone()[0]
-    # НБУ встановлює один офіційний курс на день, тож для порівняння — вчора і позавчора
-    days = []
-    for back in (1, 2):
+    # Для порівняння — два попередні робочі дні: на суботу й неділю НБУ лишає п'ятничний курс,
+    # тож порівнювати з ними немає сенсу
+    days, d = [], date.fromisoformat(info["date"])
+    while len(days) < 2:
+        d -= timedelta(days=1)
+        if d.weekday() >= 5:
+            continue
         try:
-            d = nbu.rates_for(date.fromisoformat(info["date"]) - timedelta(days=back))
-            days.append({"date": d["date"], "rates": {c: d["rates"][c]["rate"] for c in codes if c in d["rates"]}})
+            r = nbu.rates_for(d)
+            days.append({"date": r["date"], "rates": {c: r["rates"][c]["rate"] for c in codes if c in r["rates"]}})
         except ApiError:
-            pass
+            break
     return 200, {"date": info["date"], "stale": info["stale"], "fetched_at": fetched, "refresh_minutes": 60,
                  "rates": {c: info["rates"][c]["rate"] for c in codes if c in info["rates"]}, "previous": days}
 
