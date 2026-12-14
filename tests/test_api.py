@@ -213,6 +213,27 @@ class ApiTest(unittest.TestCase):
         far = (expenses.latest_date() + timedelta(days=1)).isoformat()
         self.assertEqual(call("POST", "/v1/expenses", {"amount": 10, "spent_on": far}, token=t)[0], 400)
 
+    def test_month_start_day(self):
+        """Місяць «від зарплати до зарплати»: з 25-го по 24-те; в інших користувачів — календарний."""
+        t = self.user("salary-user")
+        self.assertEqual(call("GET", "/v1/me", token=t)[1]["month_start"], 1)
+        self.assertEqual(call("PUT", "/v1/me", {"month_start": 29}, token=t)[0], 400)
+        self.assertEqual(call("PUT", "/v1/me", {"month_start": 25}, token=t)[1], {"month_start": 25})
+        for d, a, k in (("2026-11-24", 10, "expense"), ("2026-11-25", 1000, "income"),
+                        ("2026-11-25", 20, "expense"), ("2026-12-10", 30, "expense")):
+            call("POST", "/v1/expenses", {"amount": a, "kind": k, "spent_on": d}, token=t)
+        s = call("GET", "/v1/stats/summary?month=2026-12", token=t)[1]
+        self.assertEqual((s["total"], s["income"], s["period"]), (50.0, 1000.0, {"from": "2026-11-25", "to": "2026-12-24"}))
+        self.assertEqual(s["prev_total"], 10.0)                       # 24.11 — це вже «листопад»
+        months = {m["month"]: m["total"] for m in call("GET", "/v1/stats/monthly", token=t)[1]["months"]}
+        self.assertEqual(months, {"2026-11": 10.0, "2026-12": 50.0})
+        d = call("GET", "/v1/stats/daily?month=2026-12", token=t)[1]
+        self.assertEqual((d["days"][0]["date"], d["days"][-1]["date"], len(d["days"])), ("2026-11-25", "2026-12-24", 30))
+        # інший користувач — звичайний календарний місяць
+        t2 = self.user("calendar-user")
+        call("POST", "/v1/expenses", {"amount": 5, "spent_on": "2026-11-25"}, token=t2)
+        self.assertEqual(call("GET", "/v1/stats/summary?month=2026-11", token=t2)[1]["total"], 5.0)
+
     def test_change_name(self):
         k = auth.create_key("old-name", rate_limit=1000)
         self.assertEqual(call("PUT", "/v1/me", {"name": "  Ян   Чорноморд "}, k)[1], {"name": "Ян Чорноморд"})

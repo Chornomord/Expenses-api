@@ -127,6 +127,9 @@ def migrate(c):
         c.execute("ALTER TABLE credentials ADD COLUMN username_idx TEXT")
     if "name_idx" not in _columns(c, "categories"):
         c.execute("ALTER TABLE categories ADD COLUMN name_idx TEXT")
+    if "month_start" not in _columns(c, "api_keys"):
+        # з якого числа починається «місяць» користувача (напр. день зарплати); 1 = календарний місяць
+        c.execute("ALTER TABLE api_keys ADD COLUMN month_start INTEGER NOT NULL DEFAULT 1")
     if "budget" not in _columns(c, "categories"):
         c.execute("ALTER TABLE categories ADD COLUMN budget REAL")
     if "kind" not in _columns(c, "expenses"):

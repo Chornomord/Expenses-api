@@ -188,7 +188,7 @@ section { overflow-wrap: anywhere; }
     <section class="wide" id="dailyBox">
       <h2>По днях <span class="mut" id="dailyTitle"></span></h2>
       <div class="days" id="days"></div>
-      <div class="line mut" style="margin-top:4px"><span>1</span><span id="daysMax"></span><span id="daysLast"></span></div>
+      <div class="line mut" style="margin-top:4px"><span id="daysFirst"></span><span id="daysMax"></span><span id="daysLast"></span></div>
     </section>
     <section class="wide">
       <h2>По місяцях <span class="mut">витрати / <span class="inc">дохід</span>, клік — вибрати місяць</span></h2>
@@ -230,6 +230,10 @@ section { overflow-wrap: anywhere; }
       <h2>Профіль</h2>
       <form id="fName" class="row"><input id="nameIn" maxlength="60" placeholder="Ваше ім'я" required><button class="primary">Зберегти ім'я</button></form>
       <p class="mut" style="margin:10px 0 0">Ваша сторінка: <a id="myUrl" href="#"></a></p>
+      <h3>Початок місяця</h3>
+      <div class="row"><span>Мій місяць починається з</span>
+        <select id="monthStart" style="width:auto"></select><span>числа</span></div>
+      <p class="mut" style="margin:6px 0 0" id="monthStartHint"></p>
       <h3>Тема</h3>
       <span class="seg" id="theme">
         <label><input type="radio" name="theme" value="">Системна</label><label><input type="radio" name="theme" value="light">Світла</label><label><input type="radio" name="theme" value="dark">Темна</label>
@@ -336,6 +340,19 @@ const money = (x, c) => x == null ? "—" : Number(x).toLocaleString("uk-UA", {m
 const monthName = m => new Date(m + "-01").toLocaleDateString("uk-UA", { month: "long", year: "numeric" });
 const ym = (d = new Date()) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
 const today = () => { const d = new Date(); return ym(d) + "-" + String(d.getDate()).padStart(2, "0"); };
+// «Місяць» користувача може починатися не з 1-го (напр. з дня зарплати, 25-го):
+// тоді «грудень» — це 25.11–24.12, і він носить назву місяця, в якому закінчується.
+const MS = () => ME?.month_start || 1;
+const nextYm = m => { const [y, mo] = m.split("-").map(Number); return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, "0")}`; };
+const prevYm = m => { const [y, mo] = m.split("-").map(Number); return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, "0")}`; };
+const periodOf = d => MS() > 1 && Number(d.slice(8, 10)) >= MS() ? nextYm(d.slice(0, 7)) : d.slice(0, 7);
+const curPeriod = () => periodOf(today());
+function periodBounds(m) {
+  if (MS() <= 1) { const [y, mo] = m.split("-").map(Number); return [m + "-01", m + "-" + new Date(y, mo, 0).getDate()]; }
+  return [prevYm(m) + "-" + String(MS()).padStart(2, "0"), m + "-" + String(MS() - 1).padStart(2, "0")];
+}
+const ddmm = d => d.slice(5).split("-").reverse().join(".");
+const periodLabel = m => monthName(m) + (MS() > 1 ? ` (${periodBounds(m).map(ddmm).join(" – ")})` : "");
 const signed = e => (e.kind === "income" ? "+" : "−") + money(e.amount, e.currency);
 const changeTxt = p => p == null ? "" : p === 0 ? "як минулого місяця" :
   `<span class="${p > 0 ? "neg" : "inc"}">${p > 0 ? "▲" : "▼"} ${Math.abs(p)}%</span> до мин. місяця`;
@@ -434,9 +451,24 @@ $("auth").onsubmit = async ev => {
 $("logout").onclick = async () => { try { await api("POST", "/v1/auth/logout"); } catch {} showAuth(); };
 $("authBack").onclick = () => { goTo(ME.username); start().catch(e => toast(e.message)); };
 
+$("monthStart").innerHTML = Array.from({ length: 28 }, (_, i) => `<option value="${i + 1}">${i + 1}-го</option>`).join("");
+function monthStartHint() {
+  const [a, b] = periodBounds(curPeriod());
+  $("monthStartHint").textContent = MS() > 1
+    ? `Наприклад, з дня зарплати. Зараз «${monthName(curPeriod())}» — це ${ddmm(a)}–${ddmm(b)}. 1-го — звичайний календарний місяць.`
+    : "Наприклад, з дня зарплати. Зараз — звичайний календарний місяць.";
+}
+$("monthStart").onchange = async () => {
+  try { ME.month_start = (await api("PUT", "/v1/me", { month_start: Number($("monthStart").value) })).month_start;
+        monthStartHint(); toast("Збережено: місяць починається з " + ME.month_start + "-го", true);
+        $("statMonth").value = ""; $("fMonth").value = ""; refresh(); }
+  catch (e) { toast(e.message); }
+};
+
 function showWho() {
   $("who").innerHTML = `<b>${esc(ME.name)}</b> <span class="mut">@${esc(ME.username || "—")}</span>`;
   $("nameIn").value = ME.name;
+  $("monthStart").value = MS(); monthStartHint();
   $("myUrl").textContent = $("myUrl").href = location.origin + userUrl(ME.username);
   goTo(ME.username, `${ME.name} — Expenses`);
 }
@@ -496,10 +528,10 @@ async function loadCats() {
 }
 
 async function loadHome() {
-  const m = ym();
+  const m = curPeriod();
   const [s, b, last] = await Promise.all([api("GET", "/v1/stats/summary?month=" + m), api("GET", "/v1/budgets?month=" + m),
                                           api("GET", "/v1/expenses?limit=6")]);
-  $("homeMonth").textContent = monthName(m)[0].toUpperCase() + monthName(m).slice(1);
+  $("homeMonth").textContent = periodLabel(m)[0].toUpperCase() + periodLabel(m).slice(1);
   $("kSpent").textContent = money(s.total, "₴"); $("kIncome").textContent = money(s.income, "₴");
   $("kBalance").textContent = money(s.balance, "₴"); $("kBalance").className = s.balance < 0 ? "neg" : "";
   $("kChange").innerHTML = changeTxt(s.change_pct);
@@ -525,18 +557,17 @@ async function loadExp() {
   if ($("fQ").value.trim()) p.set("q", $("fQ").value.trim());
   if ($("fKind").value) p.set("kind", $("fKind").value);
   if ($("fCat").value) p.set("category_id", $("fCat").value);
-  if ($("fMonth").value) { const [y, m] = $("fMonth").value.split("-").map(Number);
-    p.set("from", $("fMonth").value + "-01"); p.set("to", $("fMonth").value + "-" + new Date(y, m, 0).getDate()); }
+  if ($("fMonth").value) { const [from, to] = periodBounds($("fMonth").value); p.set("from", from); p.set("to", to); }
   const d = await api("GET", "/v1/expenses?" + p);
   ITEMS = d.items;
   $("cnt").textContent = `Знайдено: ${d.total}`;
   if (!d.items.length) { $("exp").innerHTML = '<tr><td colspan="5" class="mut">Нічого не знайдено</td></tr>'; return; }
   const months = {};
-  for (const e of d.items) (months[e.spent_on.slice(0, 7)] ??= []).push(e);
+  for (const e of d.items) (months[periodOf(e.spent_on)] ??= []).push(e);
   $("exp").innerHTML = Object.entries(months).map(([m, items]) => {
     const out = items.filter(e => e.kind !== "income").reduce((s, e) => s + (e.amount_uah || 0), 0);
     const inc = items.filter(e => e.kind === "income").reduce((s, e) => s + (e.amount_uah || 0), 0);
-    return `<tr class="month"><td colspan="3">${monthName(m)}</td><td class="num" colspan="2">−${money(out, "₴")}${inc ? ` <span class="inc">+${money(inc, "₴")}</span>` : ""}</td></tr>` +
+    return `<tr class="month"><td colspan="3">${periodLabel(m)}</td><td class="num" colspan="2">−${money(out, "₴")}${inc ? ` <span class="inc">+${money(inc, "₴")}</span>` : ""}</td></tr>` +
       items.map(e => rowHtml(e, true)).join("");
   }).join("");
 }
@@ -546,13 +577,13 @@ $("fKind").onchange = $("fCat").onchange = $("fMonth").onchange = () => loadExp(
 
 async function loadStats() {
   const cur = $("statCur").value || "UAH", month = $("statMonth").value;
-  const dm = month || ym();
+  const dm = month || curPeriod();
   const [s, m, d] = await Promise.all([
     api("GET", `/v1/stats/summary?currency=${cur}` + (month ? `&month=${month}` : "")),
     api("GET", `/v1/stats/monthly?currency=${cur}`),
     api("GET", `/v1/stats/daily?currency=${cur}&month=${dm}`)]);
   // місяці для фільтрів (новіші зверху)
-  const opts = [...new Set([ym(), ...m.months.map(x => x.month)])].sort().reverse();
+  const opts = [...new Set([curPeriod(), ...m.months.map(x => x.month)])].sort().reverse();
   for (const [id, all] of [["statMonth", "Увесь час"], ["fMonth", "Увесь час"]]) {
     const v = $(id).value;
     $(id).innerHTML = `<option value="">${all}</option>` + opts.map(x => `<option value="${x}">${monthName(x)}</option>`).join("");
@@ -570,9 +601,9 @@ async function loadStats() {
       <div class="track"><div class="fill" style="width:${c.share}%;background:${esc(c.color)}"></div></div></div>`).join("") || '<p class="mut">Немає витрат за цей період</p>';
   // по днях
   const max = Math.max(...d.days.map(x => x.total), 0);
-  $("dailyTitle").textContent = monthName(dm);
+  $("dailyTitle").textContent = periodLabel(dm);
   $("days").innerHTML = d.days.map(x => `<div style="height:${max ? x.total / max * 100 : 0}%" class="${x.date === today() ? "today" : ""}" title="${x.date}: ${money(x.total, cur)}"></div>`).join("");
-  $("daysMax").textContent = max ? "макс. " + money(max, cur) : "витрат немає"; $("daysLast").textContent = d.days.length;
+  $("daysMax").textContent = max ? "макс. " + money(max, cur) : "витрат немає"; $("daysFirst").textContent = ddmm(d.days[0].date); $("daysLast").textContent = ddmm(d.days.at(-1).date);
   // по місяцях
   const mx = Math.max(1, ...m.months.map(x => Math.max(x.total, x.income)));
   $("months").innerHTML = [...m.months].reverse().map(x => `<div style="margin:8px 0;cursor:pointer" data-month="${x.month}">

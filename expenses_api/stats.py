@@ -3,7 +3,7 @@
 сьогоднішнім курсом (?currency=USD)."""
 import calendar
 import re
-from datetime import date
+from datetime import date, timedelta
 
 from . import crypto, db, nbu
 from .categories import int_id, owner
@@ -11,12 +11,40 @@ from .expenses import parse_date, prepare
 from .server import ApiError, router
 
 
-def month_bounds(m):
-    """'2026-12' -> ('2026-12-01', '2026-12-31')"""
+def month_bounds(m, start=1):
+    """Межі «місяця» користувача.
+    start=1:  '2026-12' -> ('2026-12-01', '2026-12-31')  — календарний місяць
+    start=25: '2026-12' -> ('2026-11-25', '2026-12-24')  — напр. від зарплати до зарплати;
+              такий період носить назву місяця, у якому закінчується."""
     if not re.match(r"^\d{4}-(0[1-9]|1[0-2])$", m):
         raise ApiError(400, "month: expected YYYY-MM")
     y, mo = map(int, m.split("-"))
-    return f"{m}-01", f"{m}-{calendar.monthrange(y, mo)[1]:02d}"
+    if start <= 1:
+        return f"{m}-01", f"{m}-{calendar.monthrange(y, mo)[1]:02d}"
+    return f"{prev_month(m)}-{start:02d}", f"{m}-{start - 1:02d}"
+
+
+def month_start(req):
+    return (req.key or {}).get("month_start", 1) or 1
+
+
+def period_key(start):
+    """SQL-вираз: до якого «місяця» користувача належить e.spent_on."""
+    if start <= 1:
+        return "substr(e.spent_on,1,7)"
+    return (f"CASE WHEN CAST(strftime('%d', e.spent_on) AS INTEGER) >= {int(start)} "
+            f"THEN strftime('%Y-%m', date(e.spent_on, 'start of month', '+1 month')) "
+            f"ELSE substr(e.spent_on,1,7) END")
+
+
+def current_month(start=1):
+    """Назва поточного «місяця» користувача (з 25-го грудня при start=25 це вже січень)."""
+    t = date.today()
+    m = t.isoformat()[:7]
+    if start > 1 and t.day >= start:
+        y, mo = t.year + (t.month == 12), t.month % 12 + 1
+        m = f"{y}-{mo:02d}"
+    return m
 
 
 def prev_month(m):
@@ -28,7 +56,7 @@ def period(req, kind="expense", month=None):
     q, args = ["e.owner=?", "e.amount_uah IS NOT NULL", "e.kind=?"], [owner(req), kind]
     month = month or req.query.get("month")
     if month:
-        frm, to = month_bounds(month)
+        frm, to = month_bounds(month, month_start(req))
         q += ["e.spent_on >= ?", "e.spent_on <= ?"]; args += [frm, to]
     if "from" in req.query:
         q.append("e.spent_on >= ?"); args.append(parse_date(req.query["from"], "from"))
@@ -78,6 +106,7 @@ def summary(req):
         "currency": cur, "count": tot[0], "total": conv(total),
         "income": conv(income), "balance": conv(income - total),
         "month": month, "prev_month": prev_month(month) if month else None,
+        "period": dict(zip(("from", "to"), month_bounds(month, month_start(req)))) if month else None,
         "prev_total": conv(prev) if prev is not None else None,
         "change_pct": change(total, prev) if prev is not None else None,
         "by_category": [{"category_id": r["category_id"], "category": crypto.decrypt(r["category"], "category"), "color": r["color"],
@@ -93,21 +122,21 @@ def summary(req):
 @router.add("GET", "/v1/stats/daily", summary="Витрати по днях місяця ?month=YYYY-MM&currency=UAH")
 def daily(req):
     prepare(owner(req))
-    month = req.query.get("month") or date.today().isoformat()[:7]
+    month = req.query.get("month") or current_month(month_start(req))
     where, args = period(req, month=month)
     cur, conv, rate_info = converter(req)
     sums = dict(db.conn().execute(f"SELECT e.spent_on, SUM(e.amount_uah) FROM expenses e WHERE {where} "
                                   f"GROUP BY e.spent_on", args).fetchall())
-    frm, to = month_bounds(month)
-    days = [f"{month}-{d:02d}" for d in range(1, int(to[-2:]) + 1)]
-    return 200, {"currency": cur, "month": month, "conversion": rate_info,
+    frm, to = map(date.fromisoformat, month_bounds(month, month_start(req)))
+    days = [(frm + timedelta(days=i)).isoformat() for i in range((to - frm).days + 1)]
+    return 200, {"currency": cur, "month": month, "from": frm.isoformat(), "to": to.isoformat(), "conversion": rate_info,
                  "days": [{"date": d, "total": conv(sums.get(d, 0))} for d in days]}
 
 
 @router.add("GET", "/v1/budgets", summary="Бюджети категорій на місяць: ліміт і витрачено (грн) ?month=YYYY-MM")
 def budgets(req):
     prepare(owner(req))
-    month = req.query.get("month") or date.today().isoformat()[:7]
+    month = req.query.get("month") or current_month(month_start(req))
     where, args = period(req, month=month)
     c = db.conn()
     spent = dict(c.execute(f"SELECT e.category_id, SUM(e.amount_uah) FROM expenses e WHERE {where} "
@@ -125,10 +154,11 @@ def monthly(req):
     prepare(owner(req))
     where, args = period(req)
     cur, conv, rate_info = converter(req)
-    rs = db.conn().execute(f"SELECT substr(e.spent_on,1,7) AS month, COUNT(*) AS count, SUM(e.amount_uah) AS uah "
+    pk = period_key(month_start(req))
+    rs = db.conn().execute(f"SELECT {pk} AS month, COUNT(*) AS count, SUM(e.amount_uah) AS uah "
                            f"FROM expenses e WHERE {where} GROUP BY month ORDER BY month", args).fetchall()
     iw, ia = period(req, "income")
-    inc = dict(db.conn().execute(f"SELECT substr(e.spent_on,1,7), SUM(e.amount_uah) FROM expenses e "
+    inc = dict(db.conn().execute(f"SELECT {pk}, SUM(e.amount_uah) FROM expenses e "
                                  f"WHERE {iw} GROUP BY 1", ia).fetchall())
     return 200, {"currency": cur, "conversion": rate_info,
                  "months": [{"month": r["month"], "count": r["count"], "total": conv(r["uah"]),
