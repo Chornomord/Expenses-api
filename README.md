@@ -247,7 +247,7 @@ sudo -u expenses bash -c 'cd /opt/expenses-api && EXP_DB=/var/lib/expenses-api/e
 
 ```bash
 python3 -m expenses_api                    # http://127.0.0.1:8001, далі реєстрація через API або сайт
-python3 -m unittest -v                     # 28 інтеграційних тестів з моком НБУ
+python3 -m unittest -v                     # 31 інтеграційний тест з моком НБУ
 ```
 
 ## Розгортання
