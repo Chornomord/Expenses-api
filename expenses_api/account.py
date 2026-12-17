@@ -15,6 +15,7 @@ def me(req):
                  "username": crypto.decrypt(cred["username"], "username") if cred else None,
                  "auth_via": "session" if "session_hash" in k else "api_key",
                  "rate_limit_per_min": k["rate_limit"], "month_start": k.get("month_start", 1),
+                 "is_admin": bool(k.get("is_admin")),
                  "requests_total": total, "last_request": last}
 
 

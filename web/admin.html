@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2f6fe8">
+<meta name="robots" content="noindex">
+<title>Адмін-панель — Expenses</title>
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
+<style>
+:root { color-scheme: light; --bg:#f6f7f9; --fg:#1d1d1f; --card:#fff; --soft:#f0f2f5; --b:#8883; --mut:#6e6e76; --acc:#2f80ed; --ok:#1e9e5a; --warn:#d58a00; --err:#c0392b; }
+:root[data-theme="dark"] { color-scheme: dark; --bg:#141518; --fg:#e8e8ea; --card:#1c1d21; --soft:#25262b; --b:#fff2; --mut:#9a9aa2; --acc:#4b93f2; --ok:#3ec37b; --warn:#f0b443; --err:#ef6b5b; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark; --bg:#141518; --fg:#e8e8ea; --card:#1c1d21; --soft:#25262b; --b:#fff2; --mut:#9a9aa2; --acc:#4b93f2; --ok:#3ec37b; --warn:#f0b443; --err:#ef6b5b; } }
+* { box-sizing: border-box; }
+body { font-family: -apple-system, system-ui, sans-serif; margin: 0; line-height: 1.45; background: var(--bg); color: var(--fg); }
+a { color: var(--acc); text-decoration: none; }
+header { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--b); }
+.bar { max-width: 1100px; margin: 0 auto; padding: 14px 24px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.bar h1 { font-size: 19px; margin: 0; flex: 1; display: flex; align-items: center; gap: 10px; }
+.bar h1 img { width: 28px; height: 28px; border-radius: 7px; }
+.pill { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 99px; background: var(--soft); color: var(--mut); }
+main { max-width: 1100px; margin: 0 auto; padding: 20px 24px 8px; display: grid; gap: 18px; }
+.lead { margin: 0; color: var(--mut); }
+section { background: var(--card); border: 1px solid var(--b); border-radius: 14px; padding: 18px; min-width: 0; }
+h2 { font-size: 16px; margin: 0; }
+.sub { margin: 3px 0 14px; color: var(--mut); font-size: 13px; }
+button, input { font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--b); border-radius: 8px; padding: 6px 11px; }
+button { cursor: pointer; }
+.kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.kpi { background: var(--card); border: 1px solid var(--b); border-radius: 14px; padding: 14px 16px; }
+.kpi .label { font-size: 13px; color: var(--mut); }
+.kpi b { display: block; font-size: 28px; font-weight: 650; line-height: 1.15; margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
+.kpi .hint { font-size: 12px; color: var(--mut); }
+.kpi.ok b { color: var(--ok); }
+.chart { display: flex; align-items: flex-end; gap: 6px; height: 120px; padding-top: 8px; }
+.chart .col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 4px; min-width: 0; }
+.chart .barv { width: 100%; max-width: 34px; background: var(--acc); border-radius: 5px 5px 2px 2px; min-height: 2px; opacity: .85; }
+.chart .col.today .barv { opacity: 1; box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px var(--acc); }
+.chart .n { font-size: 11px; color: var(--mut); font-variant-numeric: tabular-nums; }
+.days { display: flex; gap: 6px; margin-top: 6px; } .days span { flex: 1; text-align: center; font-size: 11px; color: var(--mut); min-width: 0; overflow: hidden; }
+.tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+.tools input { flex: 1; min-width: 180px; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { border-radius: 99px; padding: 5px 12px; font-size: 13px; }
+.chip.on { background: var(--acc); border-color: var(--acc); color: #fff; }
+.chip .c { opacity: .7; margin-left: 4px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { text-align: left; font-weight: 500; font-size: 12px; color: var(--mut); text-transform: uppercase; letter-spacing: .03em; padding: 0 8px 8px; border-bottom: 1px solid var(--b); }
+td { padding: 11px 8px; border-bottom: 1px solid var(--b); vertical-align: middle; }
+tr:last-child td { border-bottom: 0; }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.user { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.ava { width: 34px; height: 34px; border-radius: 50%; flex: none; display: grid; place-items: center; font-weight: 650; color: #fff; font-size: 14px; }
+.who { min-width: 0; } .who b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.who span { font-size: 13px; color: var(--mut); }
+.tag { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 5px; background: var(--soft); color: var(--acc); margin-left: 6px; vertical-align: 1px; }
+.st { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; padding: 3px 10px 3px 8px; border-radius: 99px; background: var(--soft); white-space: nowrap; }
+.st i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.st.online i { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent); }
+.st.active i { background: var(--acc); } .st.inactive i { background: var(--mut); } .st.blocked i { background: var(--err); }
+.st.blocked { color: var(--err); }
+.legend { display: flex; gap: 8px 18px; flex-wrap: wrap; margin-top: 14px; font-size: 13px; color: var(--mut); }
+.legend .st { background: none; padding: 0; font-weight: 400; color: var(--mut); }
+.empty { padding: 28px; text-align: center; color: var(--mut); }
+.gate { max-width: 460px; margin: 60px auto; text-align: center; }
+.gate h2 { font-size: 20px; margin-bottom: 8px; }
+footer { max-width: 1100px; margin: 0 auto; padding: 16px 24px 28px; text-align: center; color: var(--mut); font-size: 13px; }
+.hidden { display: none !important; }
+@media (max-width: 980px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 640px) {
+  .bar, main { padding-left: 14px; padding-right: 14px; } .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .kpi b { font-size: 24px; } .bar h1 .pill, #upd { display: none; } .bar h1 { font-size: 18px; }
+  /* таблиця користувачів — картками */
+  thead { display: none; }
+  tr.u { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "user st" "meta meta"; gap: 8px 10px; padding: 12px 0; border-bottom: 1px solid var(--b); }
+  tr.u:last-child { border-bottom: 0; } tr.u td { padding: 0; border: 0; }
+  tr.u td:nth-child(1) { grid-area: user; } tr.u td:nth-child(2) { grid-area: st; align-self: center; }
+  tr.u td.m { display: none; } tr.u td.meta { display: block !important; grid-area: meta; font-size: 13px; color: var(--mut); padding-left: 45px; }
+}
+td.meta { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <h1><img src="/icon-192.png" alt="" id="logo">Адмін-панель <span class="pill">Expenses</span></h1>
+    <span class="sub" style="margin:0" id="upd"></span>
+    <button id="reload" title="Оновити зараз">↻ Оновити</button>
+    <a id="back" href="/">← До застосунку</a>
+  </div>
+</header>
+
+<!-- немає входу / немає прав -->
+<div class="gate hidden" id="gate">
+  <h2 id="gateTitle"></h2>
+  <p class="lead" id="gateText"></p>
+  <p><a id="gateLink" href="/">Перейти до застосунку</a></p>
+</div>
+
+<main id="app" class="hidden">
+  <p class="lead">Хто користується сервісом і наскільки активно. Вміст операцій — суми, описи, категорії — тут не показується, лише їх кількість.</p>
+
+  <div class="kpis">
+    <div class="kpi"><div class="label">Користувачі</div><b id="kUsers">—</b><div class="hint" id="kNew"></div></div>
+    <div class="kpi ok"><div class="label">Онлайн зараз</div><b id="kOnline">—</b><div class="hint">запит за останні 5 хв</div></div>
+    <div class="kpi"><div class="label">Активні за добу</div><b id="k24">—</b><div class="hint">хоч один запит за 24 год</div></div>
+    <div class="kpi"><div class="label">Активні за тиждень</div><b id="k7">—</b><div class="hint">хоч один запит за 7 днів</div></div>
+    <div class="kpi"><div class="label">Операції</div><b id="kOps">—</b><div class="hint">витрати й доходи всіх користувачів</div></div>
+    <div class="kpi"><div class="label">Запити за добу</div><b id="kReq">—</b><div class="hint">усі звернення до API</div></div>
+  </div>
+
+  <section>
+    <h2>Активність по днях</h2>
+    <p class="sub">Скільки різних користувачів заходили щодня за останні 14 днів.</p>
+    <div class="chart" id="chart"></div>
+    <div class="days" id="days"></div>
+  </section>
+
+  <section>
+    <h2>Користувачі</h2>
+    <p class="sub">Відсортовано за активністю: спершу ті, хто зараз онлайн. Остання активність — час останнього запиту до API.</p>
+    <div class="tools">
+      <input id="q" type="search" placeholder="Пошук за логіном або ім'ям…">
+      <div class="chips" id="chips"></div>
+    </div>
+    <table>
+      <thead><tr><th>Користувач</th><th>Статус</th><th>Остання активність</th><th class="num">Сесії</th><th class="num">Операції</th><th class="num">Запити за 7 днів</th><th class="num">Створено</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="legend">
+      <span class="st online"><i></i>Онлайн — запит за останні 5 хвилин</span>
+      <span class="st active"><i></i>Активний — заходив за 7 днів</span>
+      <span class="st inactive"><i></i>Неактивний — давніше або ще жодного разу</span>
+      <span class="st blocked"><i></i>Заблокований — акаунт вимкнено</span>
+    </div>
+  </section>
+</main>
+<footer id="ver"></footer>
+
+<script>
+const API = location.hostname.endsWith("chornomord.com")
+  ? "https://api.expenses.chornomord.com"
+  : "https://api.yan-chornomord.politechlinux.webuniverseua.com";
+// адмінка лежить поруч з index.html: /admin на chornomord.com, /expenses/admin.html на дзеркалі
+const BASE = location.hostname.endsWith("chornomord.com") ? "/" : location.pathname.replace(/[^/]*$/, "");
+const $ = id => document.getElementById(id);
+const TOKEN = localStorage.getItem("expToken") || "";
+const theme = localStorage.getItem("expTheme"); if (theme) document.documentElement.dataset.theme = theme;
+for (const id of ["back", "gateLink"]) $(id).href = BASE;
+$("logo").src = BASE + "icon-192.png";
+document.querySelector('link[rel="icon"]').href = BASE + "icon.svg";
+
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const nf = n => Number(n).toLocaleString("uk-UA");
+// 1 операція, 2 операції, 5 операцій
+const plural = (n, one, few, many) => { const a = n % 10, b = n % 100;
+  return `${nf(n)} ${a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many}`; };
+const STATUS = { online: "Онлайн", active: "Активний", inactive: "Неактивний", blocked: "Заблокований" };
+const COLORS = ["#2f80ed", "#1e9e5a", "#d58a00", "#9b51e0", "#e0457b", "#00a3a3", "#c0392b", "#5f6cd8"];
+
+function ago(iso) {
+  if (!iso) return "ще не заходив";
+  const m = Math.round((Date.now() - new Date(iso)) / 60000);
+  if (m < 1) return "щойно";
+  if (m < 60) return `${m} хв тому`;
+  const h = Math.floor(m / 60); if (h < 24) return `${h} год тому`;
+  const d = Math.floor(h / 24); if (d < 31) return `${d} дн. тому`;
+  return new Date(iso).toLocaleDateString("uk-UA");
+}
+const date = iso => iso ? new Date(iso).toLocaleDateString("uk-UA", { day: "numeric", month: "short", year: "numeric" }) : "—";
+const full = iso => iso ? new Date(iso).toLocaleString("uk-UA") : "";
+
+async function api(path) {
+  const r = await fetch(API + path, { headers: { Authorization: "Bearer " + TOKEN } });
+  const data = await r.json().catch(() => null);
+  if (!r.ok) { const e = new Error(data?.error || r.statusText); e.status = r.status; throw e; }
+  return data;
+}
+
+function gate(title, text) {
+  $("gateTitle").textContent = title; $("gateText").textContent = text;
+  $("gate").classList.remove("hidden"); $("app").classList.add("hidden");
+}
+
+let USERS = [], FILTER = "";
+function drawUsers() {
+  const q = $("q").value.trim().toLowerCase();
+  const counts = { "": USERS.length };
+  for (const u of USERS) counts[u.status] = (counts[u.status] || 0) + 1;
+  $("chips").innerHTML = [["", "Усі"], ["online", "Онлайн"], ["active", "Активні"], ["inactive", "Неактивні"], ["blocked", "Заблоковані"]]
+    .filter(([k]) => k === "" || counts[k])
+    .map(([k, label]) => `<button class="chip ${k === FILTER ? "on" : ""}" data-f="${k}">${label}<span class="c">${counts[k] || 0}</span></button>`).join("");
+  const list = USERS.filter(u => (!FILTER || u.status === FILTER) &&
+    (!q || (u.username || "").toLowerCase().includes(q) || (u.name || "").toLowerCase().includes(q)));
+  $("rows").innerHTML = list.map(u => {
+    const initial = (u.name || u.username || "?").trim()[0].toUpperCase();
+    return `<tr class="u">
+      <td><div class="user"><div class="ava" style="background:${COLORS[u.id % COLORS.length]}">${esc(initial)}</div>
+        <div class="who"><b>${esc(u.name)}${u.is_admin ? '<span class="tag">адмін</span>' : ""}</b>
+        <span>${u.username ? "@" + esc(u.username) : "лише API ключ"}</span></div></div></td>
+      <td><span class="st ${u.status}"><i></i>${STATUS[u.status]}</span></td>
+      <td class="m" title="${esc(full(u.last_seen))}">${ago(u.last_seen)}</td>
+      <td class="num m" title="Відкриті сесії входу (пристрої, де користувач залогінений)">${u.sessions}</td>
+      <td class="num m">${nf(u.operations)}</td>
+      <td class="num m">${nf(u.requests_7d)}</td>
+      <td class="num m">${date(u.created_at)}</td>
+      <td class="meta">${ago(u.last_seen)} · ${plural(u.operations, "операція", "операції", "операцій")} · ${plural(u.sessions, "сесія", "сесії", "сесій")} · з ${date(u.created_at)}</td>
+    </tr>`;
+  }).join("") || `<tr><td colspan="7" class="empty">Нікого не знайдено</td></tr>`;
+}
+$("q").oninput = drawUsers;
+$("chips").onclick = ev => { const b = ev.target.closest("[data-f]"); if (b) { FILTER = b.dataset.f; drawUsers(); } };
+
+function drawStats(s) {
+  $("kUsers").textContent = nf(s.users);
+  $("kNew").textContent = `нових за тиждень: ${s.new_7d}` + (s.blocked ? ` · заблоковано: ${s.blocked}` : "");
+  $("kOnline").textContent = nf(s.online); $("k24").textContent = nf(s.active_24h); $("k7").textContent = nf(s.active_7d);
+  $("kOps").textContent = nf(s.operations); $("kReq").textContent = nf(s.requests_24h);
+  const max = Math.max(1, ...s.daily_active.map(d => d.users)), last = s.daily_active.length - 1;
+  $("chart").innerHTML = s.daily_active.map((d, i) => `<div class="col ${i === last ? "today" : ""}" title="${d.date}: ${d.users}">
+      <span class="n">${d.users || ""}</span><div class="barv" style="height:${d.users / max * 100}%"></div></div>`).join("");
+  $("days").innerHTML = s.daily_active.map((d, i) => `<span>${i === last ? "сьог." : d.date.slice(8)}</span>`).join("");
+}
+
+let loadedAt = null;
+async function load() {
+  if (!TOKEN) return gate("Потрібно увійти", "Адмін-панель відкривається з того ж браузера, де ви увійшли в Expenses.");
+  try {
+    const me = await api("/v1/me");
+    if (!me.is_admin) return gate("Доступ лише для адміністраторів",
+      `Ви увійшли як @${me.username || me.name}. Права адміністратора призначає власник сервера.`);
+    const [s, u] = await Promise.all([api("/v1/admin/stats"), api("/v1/admin/users")]);
+    USERS = u.items; drawStats(s); drawUsers();
+    $("gate").classList.add("hidden"); $("app").classList.remove("hidden");
+    loadedAt = Date.now(); tick();
+  } catch (e) {
+    if (e.status === 401) gate("Сесія завершилась", "Увійдіть у застосунок ще раз, а потім поверніться сюди.");
+    else $("upd").textContent = "не вдалося оновити: " + e.message;
+  }
+}
+function tick() { if (loadedAt) $("upd").textContent = "оновлено " + ago(new Date(loadedAt).toISOString()); }
+$("reload").onclick = load;
+load(); setInterval(load, 30000); setInterval(tick, 10000);
+
+fetch(API + "/version").then(r => r.json()).then(v => $("ver").textContent =
+  `Expenses API ${v.version} · commit ${v.git.short} · Чорноморд Ян, КІСК-11 · Національний університет «Львівська політехніка», 2026`).catch(() => {});
+</script>
+</body>
+</html>

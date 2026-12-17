@@ -2,7 +2,7 @@
 //  - сторінка й іконки: спершу мережа, без неї — збережена копія;
 //  - GET-запити до API: спершу мережа, без неї — останні збережені дані
 //    (з позначкою X-From-Cache). Кеш даних очищається при виході з акаунта.
-const SHELL = "exp-shell-v6", DATA = "exp-api";
+const SHELL = "exp-shell-v7", DATA = "exp-api";
 const BASE = new URL(self.registration.scope).pathname;
 const FILES = ["", "index.html", "manifest.json", "icon.svg", "icon-192.png", "icon-512.png", "icon-maskable-512.png",
                "apple-touch-icon.png", "favicon-32.png"].map(f => BASE + f);
@@ -18,6 +18,7 @@ self.addEventListener("activate", e => {
 self.addEventListener("fetch", e => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== "GET") return;
+  if (req.mode === "navigate" && /admin/.test(url.pathname)) return;   // адмін-панель не кешуємо
   if (req.mode === "navigate") {           // будь-яка сторінка застосунку, зокрема /u/<логін>
     e.respondWith(fetch(req).then(r => { caches.open(SHELL).then(c => c.put(BASE, r.clone())); return r; })
       .catch(() => caches.match(BASE)));

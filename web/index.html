@@ -105,6 +105,7 @@ section { overflow-wrap: anywhere; }
   <div class="bar1">
     <h1>💸 Expenses<span class="sub"> — трекер витрат з курсами НБУ</span></h1>
     <span id="who"></span>
+    <a id="adminLink" class="hidden" href="#" style="color:var(--acc);text-decoration:none">Адмін-панель</a>
     <button id="logout">Вийти</button>
   </div>
   <nav id="tabs">
@@ -483,6 +484,8 @@ $("monthStart").onchange = async () => {
 function showWho() {
   $("who").innerHTML = `<b>${esc(ME.name)}</b> <span class="mut">@${esc(ME.username || "—")}</span>`;
   $("nameIn").value = ME.name;
+  $("adminLink").classList.toggle("hidden", !ME.is_admin);
+  $("adminLink").href = PRETTY ? "/admin" : BASE + "admin.html";
   $("monthStart").value = MS(); monthStartHint();
   $("myUrl").textContent = $("myUrl").href = location.origin + userUrl(ME.username);
   goTo(ME.username, `${ME.name} — Expenses`);

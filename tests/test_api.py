@@ -19,9 +19,9 @@ os.environ.update(EXP_DB=os.path.join(TMP, "t.db"), EXP_LOG=os.path.join(TMP, "t
                   EXP_PBKDF2_ITER="1000", EXP_LOGIN_LIMIT="1000", EXP_REGISTER_LIMIT="1000",
                   EXP_KEY_FILE=os.path.join(TMP, "secret.key"))
 
-from expenses_api import auth, db  # noqa: E402
+from expenses_api import auth, crypto, db  # noqa: E402
 from expenses_api import server  # noqa: E402
-from expenses_api import account, auth_api, categories, conversions, docs, expenses, rates_api, recurring, stats, transfer  # noqa: E402,F401
+from expenses_api import account, auth_api, categories, conversions, docs, expenses, rates_api, recurring, stats, transfer, admin  # noqa: E402,F401
 from tests import mock_nbu  # noqa: E402
 
 BASE = "http://127.0.0.1:18001"
@@ -233,6 +233,26 @@ class ApiTest(unittest.TestCase):
         t2 = self.user("calendar-user")
         call("POST", "/v1/expenses", {"amount": 5, "spent_on": "2026-11-25"}, token=t2)
         self.assertEqual(call("GET", "/v1/stats/summary?month=2026-11", token=t2)[1]["total"], 5.0)
+
+    def test_admin_panel(self):
+        t = self.user("plain-user")
+        self.assertEqual(call("GET", "/v1/admin/users", token=t)[0], 403)
+        self.assertEqual(call("GET", "/v1/admin/stats", token=t)[0], 403)
+        self.assertFalse(call("GET", "/v1/me", token=t)[1]["is_admin"])
+        adm = self.user("boss")
+        with db.conn() as c:
+            c.execute("UPDATE api_keys SET is_admin = 1 WHERE id = (SELECT key_id FROM credentials WHERE username_idx = ?)",
+                      (crypto.blind_index("boss"),))
+        self.assertTrue(call("GET", "/v1/me", token=adm)[1]["is_admin"])
+        call("POST", "/v1/expenses", {"amount": 5}, token=t)
+        s, u, _ = call("GET", "/v1/admin/users", token=adm)
+        self.assertEqual(s, 200)
+        me = next(x for x in u["items"] if x["username"] == "plain-user")
+        self.assertEqual((me["status"], me["operations"], me["sessions"]), ("online", 1, 1))
+        self.assertNotIn("description", me)                       # вмісту операцій адмін не бачить
+        st = call("GET", "/v1/admin/stats", token=adm)[1]
+        self.assertGreaterEqual(st["online"], 2)
+        self.assertEqual(len(st["daily_active"]), 14)
 
     def test_change_name(self):
         k = auth.create_key("old-name", rate_limit=1000)

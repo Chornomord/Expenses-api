@@ -28,7 +28,7 @@ def create_key(name: str, rate_limit: int = 60) -> str:
 
 
 def _key_by_hash(h):
-    r = db.conn().execute("SELECT id, name, key_hash, prefix, active, rate_limit, month_start FROM api_keys "
+    r = db.conn().execute("SELECT id, name, key_hash, prefix, active, rate_limit, month_start, is_admin FROM api_keys "
                           "WHERE key_hash=?", (h,)).fetchone()
     if r is None or not hmac.compare_digest(r["key_hash"], h) or not r["active"]:
         return None
