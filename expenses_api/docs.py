@@ -152,7 +152,7 @@ h2{font-size:17px;margin:0;display:flex;align-items:center;gap:8px}h2 .n{font-si
 .GET{background:var(--get)}.POST{background:var(--post)}.PUT{background:var(--put)}.DELETE{background:var(--del)}
 .p{font-family:ui-monospace,Menlo,monospace;font-size:14px;font-weight:600;overflow-wrap:anywhere}
 .p i{font-style:normal;color:var(--acc)}
-.d{grid-column:2/4;color:var(--mut);font-size:14px}
+.d{grid-column:2/4;color:var(--mut);font-size:14px;overflow-wrap:anywhere}
 .acc{font-size:12px;border-radius:99px;padding:1px 9px;white-space:nowrap;background:var(--soft);color:var(--mut)}
 .acc.public{color:var(--get)}.acc.admin{color:var(--del)}
 .codes{grid-column:2/4;display:flex;gap:5px;flex-wrap:wrap;margin-top:2px}
